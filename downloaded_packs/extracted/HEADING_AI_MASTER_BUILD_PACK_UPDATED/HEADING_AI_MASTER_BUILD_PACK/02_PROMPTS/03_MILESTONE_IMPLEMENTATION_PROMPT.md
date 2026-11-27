@@ -1,0 +1,3 @@
+# Prompt 03 — Implement one approved milestone
+
+Implement ONLY the milestone and file list explicitly approved by the owner. Before editing, restate the scope and preservation constraints. Make minimal changes; do not rewrite unrelated modules. Preserve package identity, branding, existing integrations, history and license notices. Add tests with the feature. Compile using the project's actual Gradle wrapper. Report exact changed files, dependencies, build output, tests, limitations and security implications. If a blocker appears, stop and report rather than silently expanding scope. Do not claim completion without test evidence.

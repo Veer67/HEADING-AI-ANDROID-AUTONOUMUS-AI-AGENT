@@ -1,0 +1,3 @@
+# Prompt 02 — Target architecture proposal
+
+Using the approved audit, design the smallest safe architecture changes to implement the Master Build Plan. Preserve existing working code. Map every module/interface/database table/service/screen to actual current files. Show migration plan, dependency choices with official docs and licenses, data flow diagrams, permission flows, error handling, test plan and rollback strategy. Include the unified online/offline memory transaction and sync design. Explicitly separate passive network traffic monitoring from active internet speed tests. Explain what Android cannot expose (for example CPU/GPU temperature on devices without a supported sensor API). Do not implement anything yet. Ask for approval of the exact milestone and files.

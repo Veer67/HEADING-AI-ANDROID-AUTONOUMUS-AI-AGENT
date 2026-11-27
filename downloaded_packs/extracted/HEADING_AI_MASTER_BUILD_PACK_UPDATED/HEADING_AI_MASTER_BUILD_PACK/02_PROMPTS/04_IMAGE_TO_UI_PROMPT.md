@@ -1,0 +1,3 @@
+# Prompt 04 — Implement UI from attached images
+
+Read `05_UI_UX/UI_REFERENCE_ANALYSIS.md` and `05_UI_UX/IMAGE_TO_UI_PROMPT.md`. Inspect both attached PNGs. Produce a screen-by-screen layout plan and map to existing Compose files first. Then wait for approval. After approval, implement the approved screen only, preserving existing logic and using real state. Use responsive native Compose components, a state-driven Canvas orb, accessible controls and local assets. Do not copy gibberish text from the generated image. No React/TSX/JSX/Next/Vue/Angular. Run screenshot/UI tests on the target form factor and report actual evidence.

@@ -1,0 +1,30 @@
+{
+  "package_name": "HEADING_AI_AI_Studio_Starter_Pack",
+  "version": "1.0",
+  "generated_for": "Google AI Studio handoff",
+  "contents": [
+    "README_FIRST.md",
+    "SYSTEM_INSTRUCTIONS.md",
+    "docs/API_INTEGRATION_MATRIX.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DEVICE_TELEMETRY.md",
+    "docs/FILE_UPLOAD_GUIDE.md",
+    "docs/INDIA_COMPLIANCE_CHECKLIST.md",
+    "docs/MASTER_PRODUCT_SPEC.md",
+    "docs/MVP_ROADMAP.md",
+    "docs/RESEARCH_AND_RESOURCES.md",
+    "docs/SECURITY_PRIVACY.md",
+    "docs/TEST_PLAN.md",
+    "docs/UI_UX_SKILLS.md",
+    "prompts/01_AUDIT_ONLY.md",
+    "prompts/02_ARCHITECTURE_APPROVAL.md",
+    "prompts/03_UI_DESIGN.md",
+    "prompts/04_SECURITY_FOUNDATION.md",
+    "prompts/05_VISION_VOICE_DEVICE.md",
+    "prompts/06_MILESTONE_REPORT.md",
+    "templates/DATA_INVENTORY_TEMPLATE.md",
+    "templates/FEATURE_ACCEPTANCE_TEMPLATE.md",
+    "templates/RESEARCH_ENTRY_TEMPLATE.md"
+  ],
+  "notice": "Documentation starter pack only; existing app source code is not included."
+}

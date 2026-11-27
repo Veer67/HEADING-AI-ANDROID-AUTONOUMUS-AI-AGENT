@@ -1,0 +1,6 @@
+{
+  "name": "HEADING",
+  "description": "HEADING AI — Futuristic HUD AI Assistant with Real-Time Gemini Live Audio, Arc Reactor Neural Core, and Autonomous Device Automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

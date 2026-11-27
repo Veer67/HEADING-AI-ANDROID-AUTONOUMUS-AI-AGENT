@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+<title>HEADING Control Hub</title>
+<style>
+  :root {
+    --bg: #02060C;
+    --bg-card: rgba(4, 21, 36, 0.88);
+    --bg-sub: rgba(2, 11, 21, 0.90);
+    --border: rgba(0, 184, 255, 0.25);
+    --border-bright: rgba(0, 217, 255, 0.65);
+    --border-soft: rgba(255, 255, 255, 0.08);
+    --cyan: #00B8FF;
+    --cyan-bright: #6FE3FF;
+    --cyan-dim: rgba(0, 184, 255, 0.12);
+    --ok: #3CE6A6;
+    --warn: #FFB84D;
+    --danger: #FF5D7A;
+    --text: #F2FAFF;
+    --sub: #A2C4D8;
+    --muted: #6C899E;
+    --font-ui: 'Montserrat', system-ui, 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "Roboto Mono", "SF Mono", Consolas, monospace;
+    --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    font-family: var(--font-ui);
+  }
+
+  html, body {
+    margin: 0; padding: 0; width: 100%; min-height: 100%;
+    background: radial-gradient(circle at 50% 0%, #06314D 0%, #031522 48%, #02060C 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 184, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 184, 255, 0.035) 1px, transparent 1px);
+    background-size: 30px 30px;
+    mask-image: radial-gradient(ellipse 95% 80% at 50% 25%, black 25%, transparent 90%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 2px solid #7CEAFF;
+    outline-offset: 2px;
+  }
+
+  .top-bar {
+    position: sticky; top: 0; z-index: 90;
+    background: linear-gradient(180deg, rgba(3, 17, 29, 0.96) 0%, rgba(2, 8, 15, 0.88) 100%);
+    backdrop-filter: blur(14px);
+    border-bottom: 1.5px solid var(--border);
+    border-radius: 0 0 16px 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(0, 184, 255, 0.2);
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 10px;
+  }
+  .top-bar::before, .top-bar::after {
+    content: "";
+    position: absolute;
+    bottom: -4px;
+    width: 8px;
+    height: 8px;
+    border-bottom: 2px solid var(--cyan);
+  }
+  .top-bar::before { left: 10px; border-left: 2px solid var(--cyan); }
+  .top-bar::after { right: 10px; border-right: 2px solid var(--cyan); }
+
+  .header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .icon-btn {
+    width: 44px; height: 44px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--cyan-dim);
+    color: var(--text); display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+    transition: transform 0.16s var(--ease-fluid), border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .icon-btn:active { transform: scale(0.94); }
+  .icon-btn svg { width: 20px; height: 20px; }
+
+  .brand-mid { text-align: center; flex: 1; min-width: 0; }
+  .brand-title { font-size: 0.96rem; font-weight: 800; letter-spacing: 0.12em; color: var(--text); }
+  .brand-sub { font-size: 0.68rem; color: var(--cyan-bright); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .net-strip {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px;
+  }
+  .net-chip {
+    min-height: 32px; border-radius: 9px; border: 1px solid rgba(0,184,255,0.22);
+    background: rgba(2,11,21,0.8); color: var(--sub);
+    font-size: 0.67rem; font-weight: 800; cursor: pointer;
+  }
+  .net-chip.active {
+    background: rgba(0, 184, 255, 0.25); border-color: var(--cyan); color: #fff;
+    box-shadow: 0 0 10px rgba(0, 184, 255, 0.3);
+  }
+
+  .tabs-bar {
+    display: flex; gap: 6px; overflow-x: auto; padding: 10px 4px 4px; scrollbar-width: none;
+  }
+  .tabs-bar::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex: 0 0 auto; min-height: 38px; padding: 7px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: rgba(6, 19, 32, 0.9);
+    color: var(--sub); font-size: 0.72rem; font-weight: 800; cursor: pointer;
+  }
+  .tab-btn.active {
+    background: linear-gradient(135deg, #00B8FF, #0080C0);
+    color: #fff; border-color: rgba(255,255,255,0.3);
+  }
+
+  .main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 10px 14px; }
+  .panel { display: none; }
+  .panel.active { display: block; animation: hubPanelReveal 0.34s var(--ease-fluid) both; }
+  @keyframes hubPanelReveal {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px; margin-bottom: 12px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(0,184,255,0.10);
+    backdrop-filter: blur(8px);
+  }
+  .card-title {
+    font-size: 0.80rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--cyan-bright); margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+
+  .tools-hero {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+    margin-bottom: 10px;
+  }
+  .tools-heading { font-size: 1.35rem; font-weight: 800; color: var(--text); line-height: 1.15; }
+  .tools-sub { font-size: 0.80rem; color: var(--sub); margin-top: 3px; }
+
+  .pill-bar { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .filter-pill {
+    min-height: 34px; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg-sub);
+    color: var(--sub); font-size: 0.72rem; font-weight: 800; cursor: pointer;
+  }
+  .filter-pill.active {
+    background: rgba(0, 184, 255, 0.24); border-color: var(--cyan); color: #fff;
+  }
+
+  .badge {
+    font-size: 0.65rem; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+    background: rgba(0, 184, 255, 0.14); border: 1px solid rgba(0, 184, 255, 0.3); color: var(--cyan-bright);
+    white-space: nowrap;
+  }
+  .badge.ok { background: rgba(60,230,166,0.14); border-color: rgba(60,230,166,0.4); color: var(--ok); }
+  .badge.warn { background: rgba(255,184,77,0.14); border-color: rgba(255,184,77,0.4); color: var(--warn); }
+  .badge.danger { background: rgba(255,93,122,0.14); border-color: rgba(255,93,122,0.4); color: var(--danger); }
+  .badge.read { background: rgba(60,230,166,0.12); border-color: rgba(60,230,166,0.36); color: #6EF2BE; }
+  .badge.write { background: rgba(255,184,77,0.14); border-color: rgba(255,184,77,0.4); color: #FFD07D; }
+  .badge.agent { background: rgba(0,184,255,0.2); border-color: rgba(0,184,255,0.48); color: #8DE8FF; }
+
+  .muted { font-size: 0.74rem; color: var(--muted); line-height: 1.4; }
+  .sub { font-size: 0.78rem; color: var(--sub); line-height: 1.45; }
+
+  .row-item {
+    padding: 10px 0; border-bottom: 1px solid var(--border-soft);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .row-item:last-child { border-bottom: none; padding-bottom: 2px; }
+  .row-item.clickable { cursor: pointer; }
+  .row-item.clickable:active { background: rgba(0, 184, 255, 0.06); }
+  .row-left { flex: 1; min-width: 0; }
+  .row-title { font-size: 0.84rem; font-weight: 700; color: var(--text); word-break: break-word; }
+  .row-meta { font-size: 0.70rem; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+  .row-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+
+  .btn {
+    min-height: 38px; padding: 7px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: rgba(0, 184, 255, 0.12);
+    color: var(--cyan-bright); font-size: 0.72rem; font-weight: 800; cursor: pointer;
+  }
+  .btn.primary { background: linear-gradient(135deg, #00B8FF, #0080C0); color: #fff; border-color: rgba(255,255,255,0.25); }
+  .btn.danger { background: rgba(255,93,122,0.14); border-color: rgba(255,93,122,0.45); color: #FF9EB0; }
+  .btn.emergency { background: linear-gradient(135deg, #E11D48, #9F1239); border-color: #FDA4AF; color: #fff; }
+  .btn.full { width: 100%; margin-top: 8px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+  .field, .textarea {
+    width: 100%; min-height: 40px; padding: 8px 11px; border-radius: 11px;
+    border: 1px solid rgba(0, 184, 255, 0.3); background: rgba(2, 11, 21, 0.92);
+    color: var(--text); font-size: 0.82rem; margin-top: 6px;
+  }
+  .textarea { min-height: 120px; font-family: monospace; font-size: 0.75rem; line-height: 1.45; resize: vertical; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+  .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kv-box {
+    padding: 10px; border-radius: 12px;
+    background: rgba(2, 11, 21, 0.85); border: 1px solid rgba(0, 184, 255, 0.18);
+  }
+  .kv-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+  .kv-val { font-size: 0.84rem; font-weight: 800; color: var(--text); margin-top: 3px; word-break: break-word; }
+
+  .progress-track {
+    width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 6px;
+  }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #00B8FF, #3CE6A6); }
+
+  .check-line {
+    display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 0.75rem; color: var(--sub); cursor: pointer;
+  }
+  .check-line input { margin-top: 2px; accent-color: #00B8FF; width: 16px; height: 16px; flex-shrink: 0; }
+
+  pre.diag-box {
+    margin: 0; padding: 12px; border-radius: 12px;
+    background: #020810; border: 1px solid rgba(0,184,255,0.2);
+    color: #BFEFFF; font-family: monospace; font-size: 0.72rem; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto;
+  }
+
+  .saf-files-box {
+    margin-top: 8px; padding: 10px; border-radius: 10px;
+    background: rgba(2, 11, 21, 0.9); border: 1px solid rgba(0,184,255,0.2);
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 150; display: none; align-items: center; justify-content: center;
+    padding: 14px; background: rgba(1, 5, 11, 0.82); backdrop-filter: blur(6px);
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-card {
+    width: min(560px, 95vw); max-height: 86vh; overflow-y: auto;
+    padding: 16px; border-radius: 18px; border: 1px solid var(--cyan);
+    background: linear-gradient(165deg, #071D31, #030D17); box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .modal-head h3 { margin: 0; font-size: 0.96rem; color: var(--text); }
+
+  #toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(90px);
+    background: rgba(2, 11, 21, 0.96); color: #fff; border: 1px solid var(--cyan);
+    padding: 10px 18px; border-radius: 12px; font-size: 0.78rem; font-weight: 700;
+    z-index: 220; opacity: 0; transition: 0.25s; pointer-events: none; max-width: 90vw; text-align: center;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+  @media (max-width: 400px) {
+    .kv-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .net-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg" aria-hidden="true"></div>
+
+<header class="top-bar">
+  <div class="header-row">
+    <button class="icon-btn" onclick="goBack()" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="brand-mid">
+      <div class="brand-title">HEADING HUB</div>
+      <div class="brand-sub" id="topProviderLabel">Loading runtime state…</div>
+    </div>
+    <button class="icon-btn" onclick="refreshHub()" aria-label="Refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    </button>
+    <button class="icon-btn" onclick="openSettings()" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+  <div class="net-strip">
+    <button class="net-chip" data-mode="ONLINE_ALLOWED" onclick="setMode('ONLINE_ALLOWED')">ONLINE</button>
+    <button class="net-chip" data-mode="ASK_BEFORE_CLOUD" onclick="setMode('ASK_BEFORE_CLOUD')">ASK FIRST</button>
+    <button class="net-chip" data-mode="LAN_ONLY" onclick="setMode('LAN_ONLY')">LAN ONLY</button>
+    <button class="net-chip" data-mode="OFFLINE_ONLY" onclick="setMode('OFFLINE_ONLY')">OFFLINE</button>
+  </div>
+  <div class="tabs-bar" id="tabsBar">
+    <button class="tab-btn" data-tab="tools" onclick="switchTab('tools')">Tools</button>
+    <button class="tab-btn" data-tab="skills" onclick="switchTab('skills')">Skills</button>
+    <button class="tab-btn" data-tab="voice" onclick="switchTab('voice')">Voice</button>
+    <button class="tab-btn" data-tab="offline" onclick="switchTab('offline')">SAF Files</button>
+    <button class="tab-btn" data-tab="tasks" onclick="switchTab('tasks')">Tasks</button>
+    <button class="tab-btn" data-tab="memory" onclick="switchTab('memory')">Memory</button>
+    <button class="tab-btn" data-tab="device" onclick="switchTab('device')">Device Intel</button>
+    <button class="tab-btn" data-tab="mcp" onclick="switchTab('mcp')">MCP &amp; Desktops</button>
+    <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">Diagnostics</button>
+  </div>
+</header>
+
+<main class="main">
+  <!-- TAB 1: TOOLS, AUTO-CLICKER, VISUAL POINTER & ISOLATED BROWSER -->
+  <section class="panel" id="panel-tools">
+    <div class="card">
+      <div class="tools-hero">
+        <div>
+          <div class="tools-heading">Tools</div>
+          <div class="tools-sub" id="toolsDynamicCount">0 tools the agent can call</div>
+        </div>
+        <button class="btn danger" onclick="clearToolLogs()">CLEAR LOGS</button>
+      </div>
+
+      <div class="pill-bar" id="toolAccessTabs">
+        <button class="filter-pill active" data-access="ALL" onclick="setToolAccessFilter('ALL')">All</button>
+        <button class="filter-pill" data-access="READ" onclick="setToolAccessFilter('READ')">Read</button>
+        <button class="filter-pill" data-access="WRITE" onclick="setToolAccessFilter('WRITE')">Write</button>
+      </div>
+      <input class="field" id="toolSearchInput" type="search" placeholder="Search tools, capabilities, or permissions…" oninput="renderToolsList()"/>
+      <div id="toolsList" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Controlled Auto-Clicker</span>
+        <span class="badge" id="autoClickerStatusBadge">IDLE</span>
+      </div>
+      <div class="muted">Requires Accessibility Service, interval &gt;= 100 ms, bounded repeats (1–100), and explicit confirmation. Permanently blocked in banking/UPI/password screens.</div>
+      <div class="grid-2" style="margin-top:6px;">
+        <input class="field" id="acX" type="number" value="540" placeholder="Target X (px)"/>
+        <input class="field" id="acY" type="number" value="960" placeholder="Target Y (px)"/>
+        <input class="field" id="acInterval" type="number" value="500" min="100" placeholder="Interval ms (>=100)"/>
+        <input class="field" id="acRepeats" type="number" value="5" min="1" max="100" placeholder="Repeats (1-100)"/>
+      </div>
+      <label class="check-line">
+        <input type="checkbox" id="acConfirmCheck"/>
+        <span>I explicitly authorize bounded accessibility taps at this coordinate with immediate Stop access.</span>
+      </label>
+      <div class="btn-row">
+        <button class="btn primary" onclick="startAutoClicker()">START</button>
+        <button class="btn" onclick="pauseAutoClicker()">PAUSE</button>
+        <button class="btn" onclick="resumeAutoClicker()">RESUME</button>
+        <button class="btn emergency" onclick="stopAutoClicker()">EMERGENCY STOP</button>
+      </div>
+      <div class="row-meta" id="autoClickerMeta" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Visual Pointer &amp; Hardware Mouse</span>
+        <span class="badge" id="pointerBadge">Hidden</span>
+      </div>
+      <div class="grid-2">
+        <input class="field" id="ptrX" type="number" value="520" placeholder="Pointer X (px)"/>
+        <input class="field" id="ptrY" type="number" value="880" placeholder="Pointer Y (px)"/>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" onclick="pointerAction('show')">SHOW POINTER</button>
+        <button class="btn" onclick="pointerAction('move')">MOVE POINTER</button>
+        <button class="btn danger" onclick="pointerAction('hide')">HIDE POINTER</button>
+      </div>
+      <div class="row-meta" id="pointerHardwareInfo" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Isolated Browser Automation</span>
+        <span class="badge" id="browserTabCountBadge">0 Tabs</span>
+      </div>
+      <div class="muted">HTTP/HTTPS only inside a hardened isolated WebView (no file://, content://, or JS bridge). Requests manual user handoff for logins, CAPTCHAs, or password inputs.</div>
+      <input class="field" id="browserUrlInput" type="url" placeholder="https://example.com"/>
+      <div class="btn-row">
+        <button class="btn primary" onclick="openBrowserTab()">OPEN ISOLATED TAB</button>
+        <button class="btn" onclick="clearBrowserHandoff()">CLEAR HANDOFF</button>
+      </div>
+      <div id="browserTabsList" style="margin-top:8px;"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: MARKDOWN SKILLS STUDIO -->
+  <section class="panel" id="panel-skills">
+    <div class="card">
+      <div class="card-title">
+        <span>Natural-Language Skill Draft Builder</span>
+        <span class="badge">Preview Only Until Saved</span>
+      </div>
+      <div class="muted">Describe a workflow goal to generate a validated SKILL.md draft using HEADING's allowlisted tools. Nothing runs or saves without your explicit confirmation.</div>
+      <input class="field" id="skillDraftGoalInput" type="text" placeholder="e.g. Check battery health and verify memory count"/>
+      <div class="btn-row">
+        <button class="btn primary" onclick="generateSkillDraft()">GENERATE SKILL.MD DRAFT</button>
+        <button class="btn" onclick="openNewSkillEditor()">+ BLANK SKILL.MD</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Skills Library (SKILL.md)</span>
+        <span class="badge" id="skillsCountBadge">0</span>
+      </div>
+      <div class="pill-bar" id="skillFilterBar">
+        <button class="filter-pill active" data-filter="ALL" onclick="setSkillFilter('ALL')">All</button>
+        <button class="filter-pill" data-filter="BUILTIN" onclick="setSkillFilter('BUILTIN')">Built-in</button>
+        <button class="filter-pill" data-filter="USER" onclick="setSkillFilter('USER')">Custom</button>
+        <button class="filter-pill" data-filter="DISABLED" onclick="setSkillFilter('DISABLED')">Disabled</button>
+      </div>
+      <div id="skillsList"></div>
+    </div>
+
+    <div class="card" id="skillExecutionCard" style="display:none;">
+      <div class="card-title"><span>Verified Skill Execution Report</span><span class="badge" id="skillExecStatus">—</span></div>
+      <div id="skillExecutionBody"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: VOICE LIBRARY & BYOK ELEVENLABS CLONING -->
+  <section class="panel" id="panel-voice">
+    <div class="card">
+      <div class="card-title">
+        <span>On-Device Speech &amp; Fallback Policy</span>
+        <span class="badge" id="offlineVoiceBadge">Checking…</span>
+      </div>
+      <div class="kv-grid" id="voiceCapsGrid"></div>
+      <div class="muted" id="voiceFallbackDisclosure" style="margin-top:8px;">
+        Custom ElevenLabs cloned voices require active internet and Online Allowed / Ask Before Cloud mode. When Offline Only or offline without connectivity is active, HEADING transparently switches to Android on-device TTS.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Voice Profiles</span><span class="badge" id="voiceCountBadge">0</span></div>
+      <div id="voiceProfilesList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>BYOK ElevenLabs Voice Vault &amp; Consent Cloning</span>
+        <span class="badge" id="elevenKeyStatusBadge">Key Missing</span>
+      </div>
+      <div class="muted">Requires your own ElevenLabs API key stored strictly in Android Keystore. Notice: ElevenLabs Instant Voice Cloning requires a paid Starter+ plan on your ElevenLabs account.</div>
+      <input class="field" id="elKeyInput" type="password" placeholder="Enter your ElevenLabs xi-api-key"/>
+      <div class="btn-row">
+        <button class="btn primary" onclick="saveElevenKey()">SAVE KEY</button>
+        <button class="btn" onclick="pasteElevenKey()">PASTE CLIPBOARD</button>
+        <button class="btn" onclick="testElevenLabs()">TEST QUOTA &amp; PLAN</button>
+      </div>
+      <div class="row-meta" id="elevenQuotaNote" style="margin-top:8px;"></div>
+
+      <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-soft);">
+        <div class="row-title" style="font-size:0.80rem;">Enroll Own / Authorized Voice (&gt;= 10s sample)</div>
+        <div class="grid-2">
+          <input class="field" id="cloneVoiceName" type="text" placeholder="Voice name (e.g. Veer Studio)"/>
+          <select class="field" id="cloneVoiceLang">
+            <option value="en-US">English (en-US)</option>
+            <option value="hi-IN">Hindi / Hinglish (hi-IN)</option>
+          </select>
+        </div>
+        <label class="check-line">
+          <input type="checkbox" id="cloneConsentCheck"/>
+          <span>I confirm this recording is my own voice or an explicitly authorized speaker, and I will not impersonate any third party.</span>
+        </label>
+        <button class="btn primary full" onclick="pickVoiceSample()">PICK AUDIO SAMPLE (&gt;=10s) &amp; CLONE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: WAKE RUNTIME & SAF WORKSPACES -->
+  <section class="panel" id="panel-offline">
+    <div class="card">
+      <div class="card-title">
+        <span>Wake-Word &amp; Owner Biometrics (Vosk)</span>
+        <span class="badge ok" id="offlineVoskBadge">Checking…</span>
+      </div>
+      <div class="kv-grid" id="offlineSummaryGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>SAF Authorized Workspaces</span>
+        <button class="btn primary" onclick="authorizeSaf()">+ AUTHORIZE FOLDER</button>
+      </div>
+      <div class="muted">Grant explicit folder access via Android Storage Access Framework (zero broad storage permission). Supports create, read preview, search, rename, overwrite confirmation, and delete confirmation.</div>
+      <div id="safWorkspaceList" style="margin-top:8px;"></div>
+      <div id="safInspector" class="saf-files-box" style="display:none;"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: TASKS -->
+  <section class="panel" id="panel-tasks">
+    <div class="card">
+      <div class="card-title"><span>Active Task Execution</span><span class="badge" id="activeTaskBadge">Idle</span></div>
+      <div id="activeTaskBody"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">
+        <span>Task Execution History</span>
+        <button class="btn danger" onclick="clearHistory()">CLEAR HISTORY</button>
+      </div>
+      <div id="taskHistoryList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 6: MEMORY CORE v2 -->
+  <section class="panel" id="panel-memory">
+    <div class="card">
+      <div class="card-title">
+        <span>Unified Local Memory Core (Room v2)</span>
+        <span class="badge" id="memoryCountBadge">0</span>
+      </div>
+      <div class="kv-grid" id="memorySyncGrid" style="margin-bottom:8px;"></div>
+      <input class="field" id="newMemoryInput" type="text" placeholder="Teach HEADING a fact (e.g. remember my office wifi is Lab5G)"/>
+      <div class="btn-row">
+        <button class="btn primary" onclick="saveNewMemory()">ADD MEMORY</button>
+        <button class="btn" onclick="flushMemorySync()">FLUSH SYNC QUEUE</button>
+        <button class="btn" onclick="exportMemories()">EXPORT JSON</button>
+        <button class="btn danger" onclick="deleteSelectedMemories()">DELETE SELECTED</button>
+        <button class="btn danger" onclick="clearMemories()">CLEAR ALL</button>
+      </div>
+      <div class="pill-bar" id="memoryProjectPills"></div>
+      <input class="field" id="memorySearchInput" type="search" placeholder="Search memories locally…" oninput="renderMemoryList()"/>
+      <div id="memoryList" style="margin-top:8px;"></div>
+    </div>
+  </section>
+
+  <!-- TAB 7: DEVICE INTELLIGENCE -->
+  <section class="panel" id="panel-device">
+    <div class="card">
+      <div class="card-title"><span>Hardware &amp; Power Telemetry</span><span class="badge ok">Measured Android API</span></div>
+      <div class="kv-grid" id="deviceTelemetryGrid"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">
+        <span>Network &amp; Real Endpoint Latency</span>
+        <button class="btn primary" onclick="measurePing()">MEASURE PING</button>
+      </div>
+      <div class="kv-grid" id="networkTelemetryGrid"></div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn" onclick="openAccessibility()">ANDROID ACCESSIBILITY SETTINGS</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>Connected USB / OTG Devices</span></div>
+      <div id="usbList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 8: MCP & DESKTOPS -->
+  <section class="panel" id="panel-mcp">
+    <div class="card">
+      <div class="card-title"><span>Android Local MCP Hub (LAN)</span><span class="badge" id="mcpStatusBadge">Disabled</span></div>
+      <div class="sub" id="mcpLanInfo"></div>
+      <div class="btn-row">
+        <button class="btn primary" id="mcpToggleBtn" onclick="toggleMcp()">ENABLE MCP HUB</button>
+        <button class="btn" onclick="generatePin()">GENERATE 2-MIN PIN</button>
+      </div>
+      <div id="mcpPinBox" style="margin-top:8px; font-weight:800; color:var(--cyan-bright);"></div>
+      <div id="mcpClientsList" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Pair Independent Desktop Agent (Ubuntu / Windows)</span></div>
+      <div class="muted">
+        Compatible with both Python (<code>python3 desktop_agent/heading_desktop_agent.py --lan</code>) and Node.js TypeScript MCP HTTP (<code>npm --prefix desktop-mcp run start:http</code>). Enter its LAN URL and ephemeral 6-digit PIN below.
+      </div>
+      <input class="field" id="desktopUrlInput" type="url" placeholder="http://192.168.1.50:8765"/>
+      <input class="field" id="desktopPinInput" type="text" placeholder="6-digit Pairing PIN" maxlength="8"/>
+      <button class="btn primary full" onclick="pairDesktop()">PAIR DESKTOP COMPANION</button>
+      <div id="pairedDesktopsList" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>MCP Audit Log</span></div>
+      <div id="mcpAuditList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 9: DIAGNOSTICS -->
+  <section class="panel" id="panel-diagnostics">
+    <div class="card">
+      <div class="card-title"><span>Redacted Diagnostic Snapshot</span><button class="btn primary" onclick="copyDiagnostics()">COPY SNAPSHOT</button></div>
+      <div class="muted" style="margin-bottom:8px;">All API keys, tokens, OTPs, and sensitive credentials are stripped prior to display or clipboard copy.</div>
+      <pre class="diag-box" id="diagnosticsPre">Loading diagnostics…</pre>
+    </div>
+  </section>
+</main>
+
+<!-- Non-Executing Tool Schema & Diagnostics Modal -->
+<div class="modal-overlay" id="toolDetailModal" onclick="if(event.target===this)closeModal('toolDetailModal')">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="toolModalTitle">Tool Details</h3>
+      <button class="btn" onclick="closeModal('toolDetailModal')">CLOSE</button>
+    </div>
+    <div id="toolModalBody"></div>
+  </div>
+</div>
+
+<!-- Markdown Skill Viewer / Editor / Versions Modal -->
+<div class="modal-overlay" id="skillEditorModal" onclick="if(event.target===this)closeModal('skillEditorModal')">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="skillModalTitle">Skill Editor (SKILL.md)</h3>
+      <button class="btn" onclick="closeModal('skillEditorModal')">CLOSE</button>
+    </div>
+    <div id="skillModalMeta" class="muted"></div>
+    <textarea class="textarea" id="skillMarkdownTextarea" placeholder="---&#10;name: My Workflow&#10;slug: my-workflow&#10;..."></textarea>
+    <input class="field" id="skillChangeNoteInput" type="text" placeholder="Version change note (optional)"/>
+    <div class="btn-row" id="skillModalActions"></div>
+    <div id="skillVersionsContainer" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<!-- SAF Document Reader Modal -->
+<div class="modal-overlay" id="safPreviewModal" onclick="if(event.target===this)closeModal('safPreviewModal')">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="safPreviewTitle">Document Preview</h3>
+      <button class="btn" onclick="closeModal('safPreviewModal')">CLOSE</button>
+    </div>
+    <pre class="diag-box" id="safPreviewBody"></pre>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  'use strict';
+
+  let hubData = null;
+  let activeTab = 'tools';
+  let toolAccessFilter = 'ALL';
+  let skillFilter = 'ALL';
+  let memoryProjectFilter = 'ALL';
+  let selectedMemoryIds = new Set();
+
+  let currentTools = [];
+  let currentSkills = [];
+  let currentSkillVersions = [];
+  let activeEditingSkillSlug = null;
+  let inspectedWorkspaceId = null;
+  let inspectedWorkspaceLabel = '';
+  let currentSafFiles = [];
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  window.showToast = showToast;
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function closeModal(id) {
+    const m = document.getElementById(id);
+    if (m) m.classList.remove('open');
+  }
+
+  function goBack() { window.HeadingHubBridge && window.HeadingHubBridge.onBackClicked(); }
+  function openSettings() { window.HeadingHubBridge && window.HeadingHubBridge.openSettings(); }
+  function refreshHub() { window.HeadingHubBridge && window.HeadingHubBridge.refresh(); }
+  function setMode(mode) { window.HeadingHubBridge && window.HeadingHubBridge.setNetworkMode(mode); }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  }
+
+  window.handleAndroidBack = function() {
+    for (const mid of ['toolDetailModal', 'skillEditorModal', 'safPreviewModal']) {
+      const m = document.getElementById(mid);
+      if (m && m.classList.contains('open')) {
+        m.classList.remove('open');
+        return true;
+      }
+    }
+    if (inspectedWorkspaceId) {
+      inspectedWorkspaceId = null;
+      document.getElementById('safInspector').style.display = 'none';
+      return true;
+    }
+    return false;
+  };
+
+  window.updateHubData = function(jsonStr) {
+    try {
+      const data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      const firstInit = !hubData;
+      hubData = data;
+      document.body.classList.toggle('reduced-motion', !!data.reducedMotion);
+      if (firstInit && data.initialTab) activeTab = data.initialTab;
+      switchTab(activeTab);
+
+      document.getElementById('topProviderLabel').textContent =
+        (data.networkModeLabel || data.networkMode) + ' • ' + data.activeProvider + ' (' + data.activeModel + ')';
+
+      document.querySelectorAll('.net-chip').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-mode') === data.networkMode);
+      });
+
+      renderTools(data.tools || {}, data.automation || {});
+      renderSkills(data.skills || []);
+      renderVoice(data.voiceLibrary || {});
+      renderOffline(data.offline || {});
+      renderTasks(data.tasks || {});
+      renderMemoryList();
+      renderDevice(data.device || {});
+      renderMcp(data.mcp || {});
+      document.getElementById('diagnosticsPre').textContent = data.diagnostics || 'No diagnostics available';
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // --- TAB 1: TOOLS, AUTO-CLICKER, POINTER & BROWSER ---
+  function setToolAccessFilter(mode) {
+    toolAccessFilter = mode;
+    document.querySelectorAll('#toolAccessTabs .filter-pill').forEach(el => {
+      el.classList.toggle('active', el.getAttribute('data-access') === mode);
+    });
+    renderToolsList();
+  }
+
+  function renderTools(toolsObj, autoObj) {
+    const total = toolsObj.totalCount || 0;
+    const readCount = toolsObj.readCount || 0;
+    const writeCount = toolsObj.writeCount || 0;
+    document.getElementById('toolsDynamicCount').textContent =
+      `${total} tools the agent can call (${readCount} Read / ${writeCount} Write & Agent)`;
+    currentTools = Array.isArray(toolsObj.tools) ? toolsObj.tools : [];
+    renderToolsList();
+
+    const ac = (autoObj && autoObj.autoClicker) || {};
+    const acBadge = document.getElementById('autoClickerStatusBadge');
+    acBadge.textContent = ac.status || 'IDLE';
+    acBadge.className = 'badge ' + (ac.status === 'RUNNING' ? 'danger' : (ac.status === 'PAUSED' ? 'warn' : ''));
+    document.getElementById('autoClickerMeta').textContent =
+      `Progress: ${ac.completedTaps || 0}/${ac.maxRepeats || 0} taps @ ${ac.intervalMs || 0}ms` +
+      (ac.blockerReason ? (' • ' + ac.blockerReason) : '');
+
+    const pt = (autoObj && autoObj.pointer) || {};
+    const ptrBadge = document.getElementById('pointerBadge');
+    ptrBadge.textContent = pt.visible ? `Visible (${Math.round(pt.x || 0)}, ${Math.round(pt.y || 0)})` : 'Hidden';
+    ptrBadge.className = 'badge ' + (pt.visible ? 'ok' : '');
+    const hwList = Array.isArray(pt.hardwareDevices) ? pt.hardwareDevices : [];
+    document.getElementById('pointerHardwareInfo').textContent =
+      `${pt.mode || ''} • Hardware pointers: ${hwList.length ? hwList.join(', ') : 'None connected'}` +
+      (pt.lastActionNote ? (' • ' + pt.lastActionNote) : '');
+
+    const br = (autoObj && autoObj.browser) || {};
+    const tabs = Array.isArray(br.tabs) ? br.tabs : [];
+    document.getElementById('browserTabCountBadge').textContent = `${tabs.length} Tab(s)`;
+    const tabsEl = document.getElementById('browserTabsList');
+    let html = br.pendingHandoffReason
+      ? `<div class="badge warn" style="display:block; white-space:normal; margin-bottom:8px;">USER HANDOFF ACTIVE: ${esc(br.pendingHandoffReason)}</div>`
+      : '';
+    if (tabs.length === 0) {
+      html += `<div class="muted">${esc(br.lastActionLog || 'No active browser tabs.')}</div>`;
+    } else {
+      html += tabs.map(t => `
+        <div class="row-item">
+          <div class="row-left">
+            <div class="row-title">${esc(t.url)}</div>
+            <div class="row-meta">${esc(t.status)} • Tab ${esc(t.tabId)}</div>
+          </div>
+          <button class="btn danger" onclick="closeBrowserTab('${esc(t.tabId)}')">CLOSE TAB</button>
+        </div>
+      `).join('');
+    }
+    tabsEl.innerHTML = html;
+  }
+
+  function renderToolsList() {
+    const q = (document.getElementById('toolSearchInput')?.value || '').trim().toLowerCase();
+    const listEl = document.getElementById('toolsList');
+    const filtered = currentTools.map((t, idx) => ({ t, idx })).filter(({ t }) => {
+      const acc = String(t.accessType || '').toUpperCase();
+      const tabOk = toolAccessFilter === 'ALL' ||
+        (toolAccessFilter === 'READ' && acc === 'READ') ||
+        (toolAccessFilter === 'WRITE' && (acc === 'WRITE' || acc === 'AGENT'));
+      const qOk = !q ||
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.toolId || '').toLowerCase().includes(q) ||
+        (t.category || '').toLowerCase().includes(q) ||
+        (t.description || '').toLowerCase().includes(q);
+      return tabOk && qOk;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="muted">No tools match your current filter.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(({ t, idx }) => {
+      const acc = String(t.accessType || 'READ').toUpperCase();
+      const accClass = acc === 'READ' ? 'read' : (acc === 'AGENT' ? 'agent' : 'write');
+      const avail = String(t.availability || 'Available');
+      const availClass = avail === 'Available' ? 'ok' : 'warn';
+      return `
+        <div class="row-item clickable" onclick="openToolDetail(${idx})">
+          <div class="row-left">
+            <div class="row-title">${esc(t.title)}</div>
+            <div class="row-meta">${esc(t.toolId)} • ${esc(t.category)} • Runs: ${t.totalRuns || 0}</div>
+          </div>
+          <div class="row-right">
+            <span class="badge ${accClass}">${esc(acc)}</span>
+            <span class="badge ${availClass}">${esc(avail)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openToolDetail(idx) {
+    const t = currentTools[idx];
+    if (!t) return;
+    document.getElementById('toolModalTitle').textContent = t.title + ' (' + t.toolId + ')';
+    const params = Array.isArray(t.parameters) ? t.parameters : [];
+    const paramsHtml = params.length === 0
+      ? '<div class="muted">No input parameters required.</div>'
+      : params.map(p => `<div class="row-meta">• <strong>${esc(p.name)}</strong> (${esc(p.type)}${p.required ? ', required' : ''}): ${esc(p.description)}</div>`).join('');
+    document.getElementById('toolModalBody').innerHTML = `
+      <div class="sub">${esc(t.description)}</div>
+      <div class="kv-grid" style="margin-top:10px;">
+        <div class="kv-box"><div class="kv-label">Access Badge</div><div class="kv-val">${esc(t.accessType)}</div></div>
+        <div class="kv-box"><div class="kv-label">Availability</div><div class="kv-val">${esc(t.availability)}</div></div>
+        <div class="kv-box"><div class="kv-label">Required Permission</div><div class="kv-val">${esc(t.requiredPermission)}</div></div>
+        <div class="kv-box"><div class="kv-label">Risk / Confirmation</div><div class="kv-val">${esc(t.riskTier)} • ${t.requiresConfirmation ? 'Confirm' : 'Auto'}</div></div>
+        <div class="kv-box"><div class="kv-label">Offline / Online</div><div class="kv-val">${t.supportsOffline ? 'Offline' : 'No'} / ${t.supportsOnline ? 'Online' : 'No'}</div></div>
+        <div class="kv-box"><div class="kv-label">Last Status (${t.totalRuns || 0} runs)</div><div class="kv-val">${esc(t.lastStatus)}</div></div>
+      </div>
+      <div style="margin-top:10px;">
+        <div class="row-title" style="font-size:0.78rem;">Input Schema</div>
+        ${paramsHtml}
+      </div>
+      <div style="margin-top:10px;">
+        <div class="row-title" style="font-size:0.78rem;">Last Execution Summary</div>
+        <div class="row-meta">${esc(t.lastSummary || 'No executions yet')}</div>
+      </div>
+    `;
+    document.getElementById('toolDetailModal').classList.add('open');
+  }
+
+  function startAutoClicker() {
+    const x = parseFloat(document.getElementById('acX').value || '0');
+    const y = parseFloat(document.getElementById('acY').value || '0');
+    const interval = parseInt(document.getElementById('acInterval').value || '500', 10);
+    const repeats = parseInt(document.getElementById('acRepeats').value || '5', 10);
+    const confirmed = !!document.getElementById('acConfirmCheck').checked;
+    window.HeadingHubBridge && window.HeadingHubBridge.startAutoClicker(x, y, interval, repeats, confirmed);
+  }
+  function pauseAutoClicker() { window.HeadingHubBridge && window.HeadingHubBridge.pauseAutoClicker(); }
+  function resumeAutoClicker() { window.HeadingHubBridge && window.HeadingHubBridge.resumeAutoClicker(); }
+  function stopAutoClicker() { window.HeadingHubBridge && window.HeadingHubBridge.stopAutoClicker(); }
+  function pointerAction(act) {
+    const x = parseFloat(document.getElementById('ptrX').value || '520');
+    const y = parseFloat(document.getElementById('ptrY').value || '880');
+    window.HeadingHubBridge && window.HeadingHubBridge.controlPointer(act, x, y);
+  }
+  function openBrowserTab() {
+    const url = (document.getElementById('browserUrlInput').value || '').trim();
+    if (!url) { showToast('Enter an http:// or https:// URL'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.browserOpen(url);
+  }
+  function closeBrowserTab(id) { window.HeadingHubBridge && window.HeadingHubBridge.browserCloseTab(id); }
+  function clearBrowserHandoff() { window.HeadingHubBridge && window.HeadingHubBridge.browserHandoffDone(); }
+  function clearToolLogs() { window.HeadingHubBridge && window.HeadingHubBridge.clearToolLogs(); }
+
+  // --- TAB 2: MARKDOWN SKILLS STUDIO ---
+  function setSkillFilter(f) {
+    skillFilter = f;
+    document.querySelectorAll('#skillFilterBar .filter-pill').forEach(el => {
+      el.classList.toggle('active', el.getAttribute('data-filter') === f);
+    });
+    renderSkillsList();
+  }
+
+  function renderSkills(skillsArr) {
+    currentSkills = Array.isArray(skillsArr) ? skillsArr : [];
+    document.getElementById('skillsCountBadge').textContent = currentSkills.length;
+    renderSkillsList();
+  }
+
+  function renderSkillsList() {
+    const listEl = document.getElementById('skillsList');
+    const filtered = currentSkills.map((s, idx) => ({ s, idx })).filter(({ s }) => {
+      if (skillFilter === 'BUILTIN') return s.sourceType === 'BUILTIN';
+      if (skillFilter === 'USER') return s.sourceType !== 'BUILTIN';
+      if (skillFilter === 'DISABLED') return !s.enabled;
+      return true;
+    });
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="muted">No skills in this category.</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.map(({ s, idx }) => `
+      <div class="row-item">
+        <div class="row-left">
+          <div class="row-title">${esc(s.name)} <span class="badge">${esc(s.sourceType)} v${s.version}</span> ${s.enabled ? '' : '<span class="badge warn">DISABLED</span>'}</div>
+          <div class="row-meta">${esc(s.description)}</div>
+          <div class="row-meta">Tools: ${esc(s.requiredTools || 'none')} • ${esc(s.compatibility)}</div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="runSkillByIdx(${idx})">RUN VERIFIED</button>
+            <button class="btn" onclick="openSkillEditor(${idx})">EDIT / VERSIONS</button>
+            <button class="btn" onclick="toggleSkillByIdx(${idx})">${s.enabled ? 'DISABLE' : 'ENABLE'}</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function generateSkillDraft() {
+    const goal = (document.getElementById('skillDraftGoalInput').value || '').trim();
+    if (!goal) { showToast('Describe what the skill should do'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.generateSkillDraft(goal);
+  }
+
+  window.onSkillDraftGenerated = function(jsonStr) {
+    try {
+      const res = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      activeEditingSkillSlug = null;
+      document.getElementById('skillModalTitle').textContent = 'Preview Draft SKILL.md (Not Saved Yet)';
+      document.getElementById('skillModalMeta').textContent = res.valid
+        ? 'Draft validated against HeadingToolRegistry. Review Markdown below and tap SAVE VALIDATED SKILL.'
+        : ('Validation issues: ' + (res.errors || []).join('; '));
+      document.getElementById('skillMarkdownTextarea').value = res.markdown || '';
+      document.getElementById('skillChangeNoteInput').value = 'Created from NL draft preview';
+      document.getElementById('skillVersionsContainer').innerHTML = '';
+      document.getElementById('skillModalActions').innerHTML = `
+        <button class="btn primary" onclick="saveSkillFromModal()">SAVE VALIDATED SKILL</button>
+      `;
+      document.getElementById('skillEditorModal').classList.add('open');
+    } catch (e) { console.error(e); }
+  };
+
+  function openNewSkillEditor() {
+    activeEditingSkillSlug = null;
+    document.getElementById('skillModalTitle').textContent = 'Create Custom SKILL.md';
+    document.getElementById('skillModalMeta').textContent = 'Only allowlisted tool IDs from HeadingToolRegistry are permitted.';
+    document.getElementById('skillMarkdownTextarea').value =
+`---
+name: Custom Health & Memory Check
+slug: custom-health-memory-check
+description: Inspect device status and local Room memory offline
+author: Veer
+version: 1
+category: Custom
+tools: device_status, memory_query
+permissions: None
+compatibility: Offline & Online
+---
+# Custom Health & Memory Check
+
+## Workflow Steps
+1. \`device_status\`: Inspect battery, thermal, RAM, and disk status
+2. \`memory_query\`: Query Room local memory records
+`;
+    document.getElementById('skillChangeNoteInput').value = 'Initial custom skill';
+    document.getElementById('skillVersionsContainer').innerHTML = '';
+    document.getElementById('skillModalActions').innerHTML = `
+      <button class="btn primary" onclick="saveSkillFromModal()">SAVE VALIDATED SKILL</button>
+    `;
+    document.getElementById('skillEditorModal').classList.add('open');
+  }
+
+  function openSkillEditor(idx) {
+    const s = currentSkills[idx];
+    if (!s) return;
+    activeEditingSkillSlug = s.slug;
+    document.getElementById('skillModalTitle').textContent = 'Skill: ' + s.name;
+    document.getElementById('skillModalMeta').textContent = `${s.slug} • ${s.sourceType} v${s.version}`;
+    document.getElementById('skillMarkdownTextarea').value = s.markdownContent || '';
+    document.getElementById('skillChangeNoteInput').value = '';
+    document.getElementById('skillVersionsContainer').innerHTML = '<div class="muted">Tap "LOAD VERSIONS" to inspect previous snapshots.</div>';
+    document.getElementById('skillModalActions').innerHTML = `
+      <button class="btn primary" onclick="saveSkillFromModal()">SAVE NEW VERSION</button>
+      <button class="btn" onclick="duplicateActiveSkill()">DUPLICATE</button>
+      <button class="btn" onclick="loadSkillVersions()">LOAD VERSIONS</button>
+      ${s.sourceType !== 'BUILTIN' ? '<button class="btn danger" onclick="deleteActiveSkill()">DELETE SKILL</button>' : ''}
+    `;
+    document.getElementById('skillEditorModal').classList.add('open');
+  }
+
+  function saveSkillFromModal() {
+    const md = document.getElementById('skillMarkdownTextarea').value;
+    const note = document.getElementById('skillChangeNoteInput').value.trim();
+    window.HeadingHubBridge && window.HeadingHubBridge.saveSkillMarkdown(md, note);
+    closeModal('skillEditorModal');
+  }
+  function duplicateActiveSkill() {
+    if (!activeEditingSkillSlug) return;
+    const newName = prompt('Enter name for duplicated skill:', activeEditingSkillSlug + ' Copy');
+    if (newName && newName.trim()) {
+      window.HeadingHubBridge && window.HeadingHubBridge.duplicateSkill(activeEditingSkillSlug, newName.trim());
+      closeModal('skillEditorModal');
+    }
+  }
+  function loadSkillVersions() {
+    if (!activeEditingSkillSlug) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.getSkillVersions(activeEditingSkillSlug);
+  }
+  window.onSkillVersions = function(jsonStr) {
+    try {
+      currentSkillVersions = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      const box = document.getElementById('skillVersionsContainer');
+      if (!currentSkillVersions || currentSkillVersions.length === 0) {
+        box.innerHTML = '<div class="muted">No previous snapshots recorded.</div>';
+        return;
+      }
+      box.innerHTML = '<div class="row-title" style="font-size:0.78rem; margin-bottom:4px;">Version History</div>' +
+        currentSkillVersions.map((v, idx) => `
+          <div class="row-item">
+            <div class="row-left">
+              <div class="row-title">v${v.version}</div>
+              <div class="row-meta">${esc(v.changeNote)}</div>
+            </div>
+            <button class="btn" onclick="restoreVersion(${idx})">RESTORE</button>
+          </div>
+        `).join('');
+    } catch (e) { console.error(e); }
+  };
+  function restoreVersion(idx) {
+    const v = currentSkillVersions[idx];
+    if (!v) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.restoreSkillVersion(v.skillSlug, v.id);
+    closeModal('skillEditorModal');
+  }
+  function deleteActiveSkill() {
+    if (!activeEditingSkillSlug) return;
+    if (!confirm('Delete custom skill "' + activeEditingSkillSlug + '"? Built-in skills remain protected.')) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.deleteSkill(activeEditingSkillSlug, true);
+    closeModal('skillEditorModal');
+  }
+  function toggleSkillByIdx(idx) {
+    const s = currentSkills[idx];
+    if (!s) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.toggleSkillEnabled(s.slug, !s.enabled);
+  }
+  function runSkillByIdx(idx) {
+    const s = currentSkills[idx];
+    if (!s) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.executeSkill(s.slug);
+  }
+  window.onSkillExecuted = function(jsonStr) {
+    try {
+      const rep = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      document.getElementById('skillExecutionCard').style.display = 'block';
+      const st = document.getElementById('skillExecStatus');
+      st.textContent = rep.status || 'DONE';
+      st.className = 'badge ' + (rep.status === 'COMPLETED' ? 'ok' : 'warn');
+      const steps = Array.isArray(rep.steps) ? rep.steps : [];
+      document.getElementById('skillExecutionBody').innerHTML =
+        `<div class="row-title">${esc(rep.skillName)}</div><div class="sub">${esc(rep.summary)}</div>` +
+        steps.map(s => `<div class="row-meta" style="margin-top:4px;">Step ${s.stepOrder} [<code>${esc(s.toolId)}</code>] → <strong>${esc(s.status)}</strong>: ${esc(s.outputSummary)}</div>`).join('');
+    } catch (e) { console.error(e); }
+  };
+
+  // --- TAB 3: VOICE LIBRARY ---
+  function renderVoice(v) {
+    const voskReady = !!v.voskOfflineSttReady;
+    const onDeviceRec = !!v.onDeviceSpeechRecognizerAvailable;
+    const badge = document.getElementById('offlineVoiceBadge');
+    badge.textContent = (voskReady || onDeviceRec) ? 'Offline STT Ready' : 'Online Preferred';
+    badge.className = 'badge ' + ((voskReady || onDeviceRec) ? 'ok' : 'warn');
+
+    document.getElementById('voiceCapsGrid').innerHTML = `
+      <div class="kv-box"><div class="kv-label">Android On-Device STT</div><div class="kv-val">${onDeviceRec ? 'Available' : 'Unavailable on ROM'}</div></div>
+      <div class="kv-box"><div class="kv-label">Bundled Vosk STT</div><div class="kv-val">${voskReady ? 'Loaded Ready' : 'Missing / Loading'}</div></div>
+    `;
+
+    const elBadge = document.getElementById('elevenKeyStatusBadge');
+    elBadge.textContent = v.hasElevenLabsKey ? ('Configured (' + v.elevenLabsMaskedKey + ')') : 'Key Missing';
+    elBadge.className = 'badge ' + (v.hasElevenLabsKey ? 'ok' : 'warn');
+    document.getElementById('elevenQuotaNote').textContent = v.quotaNote || '';
+
+    const profiles = Array.isArray(v.profiles) ? v.profiles : [];
+    document.getElementById('voiceCountBadge').textContent = profiles.length;
+    const listEl = document.getElementById('voiceProfilesList');
+    listEl.innerHTML = profiles.map(p => {
+      const active = v.activeProfileId === p.profileId || v.activeProfileId === p.remoteVoiceId;
+      const canDelete = !String(p.profileId || '').startsWith('gemini-') && !String(p.profileId || '').startsWith('android-');
+      return `
+        <div class="row-item">
+          <div class="row-left">
+            <div class="row-title">${esc(p.displayName)} ${active ? '<span class="badge ok">ACTIVE</span>' : ''}</div>
+            <div class="row-meta">${esc(p.provider)} • ${esc(p.languageTag)} • ${p.offlineSupported ? 'Offline Supported' : 'Cloud Only'}</div>
+            <div class="row-meta">${esc(p.notes)}</div>
+          </div>
+          <div class="btn-row" style="margin:0;">
+            <button class="btn primary" onclick="selectVoice('${esc(p.profileId)}','${esc(p.remoteVoiceId)}','${esc(p.provider)}')">SELECT</button>
+            ${canDelete ? `<button class="btn danger" onclick="deleteVoice('${esc(p.profileId)}')">DELETE</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  function saveElevenKey() {
+    const k = (document.getElementById('elKeyInput').value || '').trim();
+    window.HeadingHubBridge && window.HeadingHubBridge.saveElevenLabsKey(k);
+    document.getElementById('elKeyInput').value = '';
+  }
+  function pasteElevenKey() { window.HeadingHubBridge && window.HeadingHubBridge.pasteElevenLabsKey(); }
+  function testElevenLabs() { window.HeadingHubBridge && window.HeadingHubBridge.testElevenLabsConnection(); }
+  function pickVoiceSample() {
+    const name = (document.getElementById('cloneVoiceName').value || '').trim() || 'My Consented Voice';
+    const lang = document.getElementById('cloneVoiceLang').value || 'en-US';
+    const consent = !!document.getElementById('cloneConsentCheck').checked;
+    window.HeadingHubBridge && window.HeadingHubBridge.pickVoiceSample(name, lang, consent);
+  }
+  function selectVoice(pid, remoteId, prov) { window.HeadingHubBridge && window.HeadingHubBridge.selectVoiceProfile(pid, remoteId, prov); }
+  function deleteVoice(pid) {
+    if (!confirm('Delete this custom voice profile?')) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.deleteVoiceProfile(pid);
+  }
+
+  // --- TAB 4: WAKE RUNTIME & FULL SAF ---
+  function renderOffline(off) {
+    const voskBadge = document.getElementById('offlineVoskBadge');
+    voskBadge.textContent = off.voskSttReady ? 'Vosk Ready' : 'Vosk Missing';
+    voskBadge.className = 'badge ' + (off.voskSttReady ? 'ok' : 'warn');
+
+    document.getElementById('offlineSummaryGrid').innerHTML = `
+      <div class="kv-box"><div class="kv-label">Vosk Wake Word</div><div class="kv-val">${off.voskSttReady ? 'Ready' : 'Initializing'}</div></div>
+      <div class="kv-box"><div class="kv-label">Owner Biometrics</div><div class="kv-val">${off.speakerModelReady ? 'Ready' : 'Pending'}</div></div>
+      <div class="kv-box"><div class="kv-label">Online Providers</div><div class="kv-val">Active</div></div>
+      <div class="kv-box"><div class="kv-label">Authorized SAF Roots</div><div class="kv-val">${(off.workspaces || []).length}</div></div>
+    `;
+
+    const wsList = document.getElementById('safWorkspaceList');
+    const workspaces = off.workspaces || [];
+    if (workspaces.length === 0) {
+      wsList.innerHTML = '<div class="sub">No SAF folder authorized yet. Tap "+ AUTHORIZE FOLDER" to allow verified local read/search/edit/rename/delete.</div>';
+    } else {
+      wsList.innerHTML = workspaces.map(ws => `
+        <div class="row-item">
+          <div class="row-left">
+            <div class="row-title">${esc(ws.label)}</div>
+            <div class="row-meta">ID: ${esc(ws.id)}</div>
+          </div>
+          <div class="btn-row" style="margin:0;">
+            <button class="btn" onclick="inspectSaf('${esc(ws.id)}', '${esc(ws.label)}')">FILES</button>
+            <button class="btn danger" onclick="removeSaf('${esc(ws.id)}')">REVOKE</button>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  function authorizeSaf() { window.HeadingHubBridge && window.HeadingHubBridge.authorizeSafFolder(); }
+  function removeSaf(id) {
+    if (inspectedWorkspaceId === id) {
+      inspectedWorkspaceId = null;
+      document.getElementById('safInspector').style.display = 'none';
+    }
+    window.HeadingHubBridge && window.HeadingHubBridge.removeSafWorkspace(id);
+  }
+
+  function inspectSaf(id, label, searchQuery) {
+    if (!window.HeadingHubBridge || !window.HeadingHubBridge.searchSafFiles) return;
+    inspectedWorkspaceId = id;
+    inspectedWorkspaceLabel = label || id;
+    const q = searchQuery != null ? searchQuery : (document.getElementById('safSearchInput')?.value || '');
+    const raw = window.HeadingHubBridge.searchSafFiles(id, q);
+    const box = document.getElementById('safInspector');
+    box.style.display = 'block';
+    try {
+      const res = JSON.parse(raw);
+      if (!res.ok) {
+        box.innerHTML = '<div class="sub">' + esc(res.error) + '</div>';
+        return;
+      }
+      currentSafFiles = res.files || [];
+      const filesHtml = currentSafFiles.length === 0
+        ? '<div class="muted">No files match in this SAF workspace.</div>'
+        : currentSafFiles.map((f, idx) => `
+          <div class="row-item">
+            <div class="row-left">
+              <div class="row-title">${esc(f.name)}</div>
+              <div class="row-meta">${f.isDirectory ? '[DIR]' : (f.sizeBytes + ' B • ' + esc(f.mimeType))}</div>
+            </div>
+            ${!f.isDirectory ? `
+              <div class="btn-row" style="margin:0;">
+                <button class="btn" onclick="readSafByIdx(${idx})">READ</button>
+                <button class="btn" onclick="renameSafByIdx(${idx})">RENAME</button>
+                <button class="btn danger" onclick="deleteSafByIdx(${idx})">DEL</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+
+      box.innerHTML = `
+        <div class="row-title" style="margin-bottom:6px;">Workspace: ${esc(inspectedWorkspaceLabel)}</div>
+        <input class="field" id="safSearchInput" type="search" value="${esc(q)}" placeholder="Filter files inside workspace…" oninput="inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel, this.value)"/>
+        <div style="margin-top:6px;">${filesHtml}</div>
+        <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
+          <input class="field" id="safWriteName" type="text" value="heading-note.txt" placeholder="Filename (e.g. notes.txt)"/>
+          <textarea class="field" id="safWriteContent" rows="2" placeholder="Text to create/edit &amp; verify via SHA-256"></textarea>
+          <label class="check-line">
+            <input type="checkbox" id="safOverwriteCheck"/>
+            <span>Confirm overwrite if file already exists</span>
+          </label>
+          <button class="btn primary full" onclick="writeSafFile()">WRITE &amp; VERIFY FILE</button>
+        </div>
+      `;
+    } catch (e) {
+      box.innerHTML = '<div class="sub">Failed to read folder response</div>';
+    }
+  }
+  function readSafByIdx(idx) {
+    const f = currentSafFiles[idx];
+    if (!f || !window.HeadingHubBridge) return;
+    const raw = window.HeadingHubBridge.readSafFile(f.uriString);
+    try {
+      const res = JSON.parse(raw);
+      document.getElementById('safPreviewTitle').textContent = f.name;
+      document.getElementById('safPreviewBody').textContent = res.ok ? (res.content || '(Empty file)') : ('Error: ' + res.error);
+      document.getElementById('safPreviewModal').classList.add('open');
+    } catch (e) { showToast('Preview error'); }
+  }
+  function renameSafByIdx(idx) {
+    const f = currentSafFiles[idx];
+    if (!f) return;
+    const next = prompt('Rename "' + f.name + '" to:', f.name);
+    if (next && next.trim() && next.trim() !== f.name) {
+      window.HeadingHubBridge && window.HeadingHubBridge.renameSafFile(f.uriString, next.trim());
+      setTimeout(() => inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel), 450);
+    }
+  }
+  function deleteSafByIdx(idx) {
+    const f = currentSafFiles[idx];
+    if (!f) return;
+    if (!confirm('Permanently delete "' + f.name + '" from your authorized SAF folder?')) return;
+    window.HeadingHubBridge && window.HeadingHubBridge.deleteSafFile(f.uriString, true);
+    setTimeout(() => inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel), 450);
+  }
+  function writeSafFile() {
+    if (!inspectedWorkspaceId) return;
+    const name = document.getElementById('safWriteName').value.trim();
+    const content = document.getElementById('safWriteContent').value;
+    const overwrite = !!document.getElementById('safOverwriteCheck').checked;
+    if (!name) { showToast('Enter a file name'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.editSafFile(inspectedWorkspaceId, name, content, overwrite);
+    setTimeout(() => inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel), 450);
+  }
+
+  // --- TAB 5: TASKS ---
+  function renderTasks(tasks) {
+    const badge = document.getElementById('activeTaskBadge');
+    const body = document.getElementById('activeTaskBody');
+    const act = tasks.active;
+    if (!act) {
+      badge.textContent = 'Idle';
+      badge.className = 'badge';
+      body.innerHTML = '<div class="sub">No active multi-step task in progress.</div>';
+    } else {
+      badge.textContent = act.status;
+      badge.className = 'badge ' + (act.status === 'COMPLETED' ? 'ok' : (act.status === 'BLOCKED' || act.status === 'PAUSED' ? 'warn' : ''));
+      const planHtml = (act.plan || []).map(s => `<div class="row-meta">Plan: ${esc(s)}</div>`).join('');
+      const doneHtml = (act.completedSteps || []).map(s => `<div class="row-meta" style="color:var(--ok);">Done: ${esc(s)}</div>`).join('');
+      body.innerHTML = `
+        <div class="row-title">${esc(act.goal)}</div>
+        <div class="row-meta">Task ID: ${esc(act.taskId)} • Actions: ${act.totalActions} (Failed: ${act.failedActions})</div>
+        ${act.blocker ? `<div class="row-meta" style="color:var(--warn);">Blocker: ${esc(act.blocker)}</div>` : ''}
+        ${act.lastEvidence ? `<div class="row-meta">Evidence: ${esc(act.lastEvidence)}</div>` : ''}
+        <div style="margin-top:6px;">${planHtml}${doneHtml}</div>
+        <div class="btn-row">
+          <button class="btn primary" onclick="resumeTask()">RESUME TASK</button>
+          <button class="btn danger" onclick="cancelTask()">CANCEL TASK</button>
+        </div>
+      `;
+    }
+
+    const hist = tasks.history || [];
+    const histEl = document.getElementById('taskHistoryList');
+    histEl.innerHTML = hist.length === 0
+      ? '<div class="muted">No completed or cancelled tasks recorded yet.</div>'
+      : hist.map(h => `
+        <div class="row-item">
+          <div class="row-left">
+            <div class="row-title">${esc(h.goal)} <span class="badge">${esc(h.status)}</span></div>
+            <div class="row-meta">Steps ${h.stepsCompleted}/${h.totalSteps} • ${esc(h.verificationNote)}</div>
+          </div>
+        </div>
+      `).join('');
+  }
+  function resumeTask() { window.HeadingHubBridge && window.HeadingHubBridge.resumeActiveTask(); }
+  function cancelTask() { window.HeadingHubBridge && window.HeadingHubBridge.cancelActiveTask(); }
+  function clearHistory() { window.HeadingHubBridge && window.HeadingHubBridge.clearTaskHistory(); }
+
+  // --- TAB 6: MEMORY CORE v2 ---
+  function setMemoryProject(proj) {
+    memoryProjectFilter = proj;
+    renderMemoryList();
+  }
+  function toggleMemoryCheck(id, checked) {
+    if (checked) selectedMemoryIds.add(id);
+    else selectedMemoryIds.delete(id);
+  }
+  function renderMemoryList() {
+    if (!hubData) return;
+    const all = hubData.memories || [];
+    const sync = hubData.memorySync || {};
+    document.getElementById('memoryCountBadge').textContent = all.length;
+    document.getElementById('memorySyncGrid').innerHTML = `
+      <div class="kv-box"><div class="kv-label">Pending Sync Queue</div><div class="kv-val">${sync.pendingSyncCount || 0}</div></div>
+      <div class="kv-box"><div class="kv-label">Synced / Local-Only</div><div class="kv-val">${sync.syncedCount || 0} / ${sync.localOnlyCount || 0}</div></div>
+    `;
+
+    const projects = ['ALL', ...Array.from(new Set(all.map(m => m.projectScope || 'HEADING')))];
+    document.getElementById('memoryProjectPills').innerHTML = projects.map(p =>
+      `<button class="filter-pill ${memoryProjectFilter === p ? 'active' : ''}" onclick="setMemoryProject('${esc(p)}')">${esc(p)}</button>`
+    ).join('');
+
+    const q = (document.getElementById('memorySearchInput').value || '').trim().toLowerCase();
+    const filtered = all.filter(m => {
+      const projOk = memoryProjectFilter === 'ALL' || (m.projectScope || 'HEADING') === memoryProjectFilter;
+      const qOk = !q ||
+        (m.rawText || '').toLowerCase().includes(q) ||
+        (m.category || '').toLowerCase().includes(q) ||
+        (m.key || '').toLowerCase().includes(q) ||
+        (m.value || '').toLowerCase().includes(q);
+      return projOk && qOk;
+    });
+
+    const listEl = document.getElementById('memoryList');
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="muted">No matching local memories.</div>';
+    } else {
+      listEl.innerHTML = filtered.slice(0, 80).map(m => `
+        <div class="row-item">
+          <input type="checkbox" ${selectedMemoryIds.has(m.id) ? 'checked' : ''} onchange="toggleMemoryCheck(${m.id}, this.checked)" style="accent-color:#00B8FF; width:18px; height:18px;"/>
+          <div class="row-left">
+            <div class="row-title">${esc(m.rawText || (m.key + ': ' + m.value))}</div>
+            <div class="row-meta">${esc(m.category)} • ${esc(m.projectScope || 'HEADING')} • v${m.version || 1} • ${esc(m.syncStatus || 'LOCAL_ONLY')}</div>
+          </div>
+          <button class="btn danger" onclick="deleteMemory(${m.id})">DELETE</button>
+        </div>
+      `).join('');
+    }
+  }
+  function saveNewMemory() {
+    const inp = document.getElementById('newMemoryInput');
+    const txt = inp.value.trim();
+    if (!txt) { showToast('Enter a fact to remember'); return; }
+    inp.value = '';
+    window.HeadingHubBridge && window.HeadingHubBridge.addMemory(txt);
+  }
+  function deleteMemory(id) { selectedMemoryIds.delete(id); window.HeadingHubBridge && window.HeadingHubBridge.deleteMemory(id); }
+  function deleteSelectedMemories() {
+    if (selectedMemoryIds.size === 0) { showToast('Select memories using checkboxes first'); return; }
+    if (!confirm('Delete ' + selectedMemoryIds.size + ' selected memory record(s)?')) return;
+    const ids = Array.from(selectedMemoryIds);
+    selectedMemoryIds.clear();
+    window.HeadingHubBridge && window.HeadingHubBridge.deleteMemoriesBatch(JSON.stringify(ids));
+  }
+  function flushMemorySync() { window.HeadingHubBridge && window.HeadingHubBridge.flushMemorySync(); }
+  function exportMemories() { window.HeadingHubBridge && window.HeadingHubBridge.exportMemories(); }
+  function clearMemories() { window.HeadingHubBridge && window.HeadingHubBridge.clearAllMemories(); }
+
+  // --- TAB 7: DEVICE INTELLIGENCE ---
+  function renderDevice(d) {
+    document.getElementById('deviceTelemetryGrid').innerHTML = `
+      <div class="kv-box"><div class="kv-label">Device</div><div class="kv-val">${esc(d.brand)} ${esc(d.model)}</div></div>
+      <div class="kv-box"><div class="kv-label">Android &amp; ABI</div><div class="kv-val">${esc(d.androidVersion)} • ${esc(d.abi)}</div></div>
+      <div class="kv-box"><div class="kv-label">RAM (Avail / Total)</div><div class="kv-val">${d.availableRamMb} / ${d.totalRamMb} MB</div></div>
+      <div class="kv-box"><div class="kv-label">Storage (Free / Total)</div><div class="kv-val">${Number(d.freeStorageGb || 0).toFixed(1)} / ${Number(d.totalStorageGb || 0).toFixed(1)} GB</div></div>
+      <div class="kv-box"><div class="kv-label">Battery</div><div class="kv-val">${d.batteryPercent}% (${esc(d.powerSource)})</div></div>
+      <div class="kv-box"><div class="kv-label">Battery Temp &amp; Health</div><div class="kv-val">${Number(d.batteryTempC || 0).toFixed(1)}°C • ${esc(d.batteryHealth)}</div></div>
+      <div class="kv-box"><div class="kv-label">Thermal State</div><div class="kv-val">${esc(d.thermalStatus)}</div></div>
+      <div class="kv-box"><div class="kv-label">Accessibility Service</div><div class="kv-val">${d.accessibilityEnabled ? 'Enabled by User' : 'Disabled'}</div></div>
+    `;
+
+    document.getElementById('networkTelemetryGrid').innerHTML = `
+      <div class="kv-box"><div class="kv-label">Connectivity</div><div class="kv-val">${esc(d.networkType)} (${d.networkConnected ? 'Up' : 'Down'})</div></div>
+      <div class="kv-box"><div class="kv-label">Session Traffic</div><div class="kv-val">RX ${d.rxMb} MB / TX ${d.txMb} MB</div></div>
+      <div class="kv-box"><div class="kv-label">Measured Ping</div><div class="kv-val">${d.pingMs != null ? (d.pingMs + ' ms') : 'Not measured'}</div></div>
+      <div class="kv-box"><div class="kv-label">Probe Note</div><div class="kv-val" style="font-size:0.74rem;">${esc(d.pingNote)}</div></div>
+    `;
+
+    const usb = d.usbDevices || [];
+    document.getElementById('usbList').innerHTML = usb.length === 0
+      ? '<div class="muted">No USB/OTG peripherals attached.</div>'
+      : usb.map(u => `<div class="row-item"><div class="row-title">${esc(u)}</div></div>`).join('');
+  }
+  function measurePing() { window.HeadingHubBridge && window.HeadingHubBridge.measurePing(); }
+  function openAccessibility() { window.HeadingHubBridge && window.HeadingHubBridge.openAccessibilitySettings(); }
+
+  // --- TAB 8: MCP & DESKTOPS ---
+  function renderMcp(m) {
+    const statusBadge = document.getElementById('mcpStatusBadge');
+    statusBadge.textContent = m.enabled ? 'Enabled' : 'Disabled';
+    statusBadge.className = 'badge ' + (m.enabled ? 'ok' : '');
+    document.getElementById('mcpToggleBtn').textContent = m.enabled ? 'DISABLE MCP HUB' : 'ENABLE MCP HUB';
+    document.getElementById('mcpLanInfo').textContent = 'Device LAN IP: ' + (m.lanIp || 'Unavailable');
+    document.getElementById('mcpPinBox').textContent = m.activePin
+      ? ('Active 2-min Pairing PIN: ' + m.activePin)
+      : 'No active pairing PIN.';
+
+    const clients = m.clients || [];
+    document.getElementById('mcpClientsList').innerHTML = clients.length === 0
+      ? '<div class="muted">No MCP clients paired.</div>'
+      : clients.map(c => `
+        <div class="row-item">
+          <div class="row-left"><div class="row-title">${esc(c.clientName)}</div><div class="row-meta">Scopes: ${esc(c.scopes)}</div></div>
+          <button class="btn danger" onclick="revokeMcpClient('${esc(c.clientId)}')">REVOKE</button>
+        </div>
+      `).join('');
+
+    const desktops = m.desktops || [];
+    document.getElementById('pairedDesktopsList').innerHTML = desktops.length === 0
+      ? '<div class="muted">No Ubuntu or Windows Desktop Agent paired yet.</div>'
+      : desktops.map(d => `
+        <div class="row-item">
+          <div class="row-left">
+            <div class="row-title">${esc(d.name)} <span class="badge ok">${esc(d.os)}</span></div>
+            <div class="row-meta">${esc(d.baseUrl)} • Session: ${esc(d.sessionType)}</div>
+            <div class="btn-row">
+              <button class="btn" onclick="inspectDesktop('${esc(d.deviceId)}')">CAPABILITIES</button>
+              <button class="btn" onclick="discoverApps('${esc(d.deviceId)}')">APPS</button>
+              <button class="btn danger" onclick="revokeDesktop('${esc(d.deviceId)}')">REVOKE</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+    const audit = m.audit || [];
+    document.getElementById('mcpAuditList').innerHTML = audit.length === 0
+      ? '<div class="muted">No MCP audit events recorded.</div>'
+      : audit.map(a => `
+        <div class="row-item"><div class="row-left">
+          <div class="row-title">${esc(a.toolOrMethod)} (${a.allowed ? 'ALLOWED' : 'DENIED'})</div>
+          <div class="row-meta">${esc(a.clientName)} • ${esc(a.summary)}</div>
+        </div></div>
+      `).join('');
+  }
+  function toggleMcp() {
+    const next = !(hubData && hubData.mcp && hubData.mcp.enabled);
+    window.HeadingHubBridge && window.HeadingHubBridge.toggleMcp(next);
+  }
+  function generatePin() { window.HeadingHubBridge && window.HeadingHubBridge.generateMcpPin(); }
+  function revokeMcpClient(id) { window.HeadingHubBridge && window.HeadingHubBridge.revokeMcpClient(id); }
+  function pairDesktop() {
+    const url = document.getElementById('desktopUrlInput').value.trim();
+    const pin = document.getElementById('desktopPinInput').value.trim();
+    if (!url || !pin) { showToast('Enter desktop URL and 6-digit PIN'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.pairDesktop(url, pin);
+  }
+  function inspectDesktop(id) { window.HeadingHubBridge && window.HeadingHubBridge.fetchDesktopCapabilities(id); }
+  function discoverApps(id) { window.HeadingHubBridge && window.HeadingHubBridge.discoverDesktopApps(id); }
+  function revokeDesktop(id) { window.HeadingHubBridge && window.HeadingHubBridge.revokeDesktop(id); }
+  function copyDiagnostics() { window.HeadingHubBridge && window.HeadingHubBridge.copyDiagnostics(); }
+</script>
+</body>
+</html>

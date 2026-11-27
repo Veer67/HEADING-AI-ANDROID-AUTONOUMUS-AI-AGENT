@@ -1,0 +1,45 @@
+{
+  "name": "@heading-ai/desktop-mcp",
+  "version": "1.9.15",
+  "description": "Independent local-first Desktop MCP server for HEADING AI & JARVIS workflows over stdio and authenticated Streamable HTTP.",
+  "type": "module",
+  "main": "dist/server.js",
+  "types": "dist/server.d.ts",
+  "bin": {
+    "heading-desktop-mcp": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE",
+    "examples"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "start:stdio": "node dist/cli.js --transport stdio",
+    "start:http": "node dist/cli.js --transport http --port 3847"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "heading-ai",
+    "desktop-agent",
+    "automation"
+  ],
+  "author": "Veer Prajapati",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

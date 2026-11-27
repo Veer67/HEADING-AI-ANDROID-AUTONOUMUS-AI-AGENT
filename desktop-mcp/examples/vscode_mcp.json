@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "heading-desktop": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/desktop-mcp/dist/cli.js", "--transport", "stdio", "--workspace", "/path/to/workspace"]
+    }
+  }
+}

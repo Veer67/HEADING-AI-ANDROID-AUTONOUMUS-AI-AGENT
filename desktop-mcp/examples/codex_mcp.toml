@@ -1,0 +1,3 @@
+[mcp_servers.heading-desktop]
+command = "node"
+args = ["/path/to/desktop-mcp/dist/cli.js", "--transport", "stdio", "--workspace", "/path/to/workspace"]

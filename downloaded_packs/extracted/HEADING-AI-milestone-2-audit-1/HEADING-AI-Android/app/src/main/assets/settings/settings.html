@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+<title>HEADING Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-void: #02080F;
+    --card-bg: #071421;
+    --card-border: rgba(0, 184, 255, 0.22);
+    --card-border-focus: #00B8FF;
+    --red-core: #00B8FF;
+    --red-glow: rgba(0, 184, 255, 0.4);
+    --red-dim: rgba(0, 184, 255, 0.12);
+    --red-ember: #33CFFF;
+    --gold: #2F6BFF;
+    --green: #4de8ff;
+    --text-primary: #ffffff;
+    --text-secondary: #A2C4D8;
+    --text-muted: #69859A;
+    --line: rgba(255, 255, 255, 0.07);
+  }
+
+  /* Universal reset with forced standard sans-serif to prevent phone theme cursive corruption */
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    font-family: 'Montserrat', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background-color: var(--bg-void);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body {
+    background: radial-gradient(circle at 50% 0%, #0A2A42 0%, #031522 40%, #02080F 100%);
+    background-attachment: fixed;
+    padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Sticky Header */
+  .top-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px 16px;
+    background: rgba(3, 17, 29, 0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--card-border);
+  }
+
+  .nav-back-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--red-dim);
+    border: 1px solid var(--card-border);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: transform 0.15s, background-color 0.15s;
+  }
+  .nav-back-btn:active {
+    transform: scale(0.92);
+    background: rgba(0, 184, 255, 0.25);
+  }
+  .nav-back-btn svg {
+    width: 20px;
+    height: 20px;
+    stroke: var(--text-primary);
+  }
+
+  .header-title {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--text-primary);
+    text-transform: uppercase;
+  }
+
+  .save-pill-btn {
+    padding: 8px 18px;
+    border-radius: 20px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #ffffff;
+    background: linear-gradient(135deg, #00B8FF 0%, #0088CC 100%);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    box-shadow: 0 2px 12px var(--red-glow);
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .save-pill-btn:active {
+    transform: scale(0.92);
+    box-shadow: 0 0 18px var(--red-core);
+  }
+
+  /* Container */
+  .container {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 10px 16px 12px;
+  }
+
+  /* Section Styling */
+  .section {
+    margin-bottom: 10px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 6px;
+    padding-left: 0;
+  }
+
+  .section-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 9px;
+    background: var(--red-dim);
+    border: 1px solid var(--card-border);
+  }
+  .section-icon svg {
+    width: 20px;
+    height: 20px;
+    stroke: var(--red-core);
+  }
+
+  .section-title {
+    font-size: 0.90rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 14px 20px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  }
+
+  .field-label {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .field-hint {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  /* Inputs */
+  .input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+
+  .text-input {
+    width: 100%;
+    height: 40px;
+    padding: 8px 42px 8px 14px;
+    border-radius: 12px;
+    background: rgba(2, 11, 21, 0.85);
+    border: 1px solid rgba(0, 184, 255, 0.3);
+    color: var(--text-primary);
+    font-size: 0.90rem;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .text-input:focus {
+    border-color: var(--red-core);
+    box-shadow: 0 0 10px rgba(0, 184, 255, 0.35);
+  }
+  .text-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .input-icon-btn {
+    position: absolute;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .input-icon-btn:active {
+    color: var(--red-core);
+  }
+  .input-icon-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .paste-link-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+
+  .action-text-btn {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--red-ember);
+    background: none;
+    border: none;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    padding: 2px 4px;
+  }
+  .action-text-btn:active {
+    color: #ffffff;
+  }
+
+  .api-key-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+  }
+  .api-key-row .action-text-btn { white-space: nowrap; padding: 5px 0; }
+
+  .memory-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  .memory-copy { min-width: 0; }
+  .memory-actions { display: flex; gap: 10px; min-width: 0; }
+  .memory-actions .card-action-btn { flex: 1 1 0; min-width: 0; padding: 10px 7px; font-size: 0.72rem; }
+
+  .advanced-settings {
+    margin: 20px 0 8px;
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    background: rgba(4, 20, 33, 0.9);
+    overflow: hidden;
+  }
+  .advanced-settings > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 16px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--red-ember);
+    text-transform: uppercase;
+  }
+  .advanced-settings > summary::-webkit-details-marker { display: none; }
+  .advanced-settings > summary::after { content: '+'; float: right; font-size: 1rem; }
+  .advanced-settings[open] > summary::after { content: '−'; }
+  .advanced-settings-body { padding: 0 12px 6px; }
+  @media (max-width: 410px) {
+    .api-key-row { gap: 6px; }
+    .developer-avatar { width: 50px; height: 50px; flex-basis: 50px; }
+    .developer-profile-card { gap: 9px; }
+    .developer-open { padding: 7px 6px; font-size: 0.52rem; gap: 4px; }
+    .api-key-row .action-text-btn { font-size: 0.58rem; letter-spacing: 0; }
+    .memory-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .memory-actions .card-action-btn { font-size: 0.64rem; }
+    #personalityGrid .pill-choice { padding: 9px 3px; font-size: 0.68rem; }
+    #voiceGrid .pill-choice { padding: 9px 2px; font-size: 0.68rem; letter-spacing: 0; }
+  }
+
+  /* Select dropdown */
+  .select-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: rgba(7, 1, 3, 0.85);
+    border: 1px solid rgba(0, 184, 255, 0.3);
+    color: var(--text-primary);
+    font-size: 0.90rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+  }
+  .select-input:focus {
+    border-color: var(--red-core);
+  }
+  .select-input option {
+    background: #0B2033;
+    color: #ffffff;
+  }
+
+  /* Pills & Chips */
+  .pills-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .pill-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 8px;
+    border-radius: 12px;
+    background: rgba(0, 184, 255, 0.05);
+    border: 1px solid var(--card-border);
+    color: var(--text-secondary);
+    font-size: 0.80rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .pill-choice:active {
+    transform: scale(0.94);
+  }
+  .pill-choice.selected {
+    background: linear-gradient(135deg, rgba(0, 184, 255, 0.35) 0%, rgba(0, 136, 204, 0.2) 100%);
+    border-color: var(--red-core);
+    color: #ffffff;
+    font-weight: 800;
+    box-shadow: 0 0 12px rgba(0, 184, 255, 0.4);
+  }
+
+  /* Switch row */
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .switch-label-area {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .switch-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .switch-subtitle {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-top: 3px;
+    line-height: 1.35;
+  }
+
+  /* Toggle Switch */
+  .toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+  .toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .slider {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 28px;
+    cursor: pointer;
+    transition: 0.25s;
+  }
+  .slider::before {
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 3px;
+    bottom: 3px;
+    background-color: #ffffff;
+    border-radius: 50%;
+    transition: 0.25s;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  }
+  input:checked + .slider {
+    background-color: var(--red-core);
+    border-color: var(--red-core);
+    box-shadow: 0 0 12px rgba(0, 184, 255, 0.6);
+  }
+  input:checked + .slider::before {
+    transform: translateX(20px);
+    background-color: #ffffff;
+  }
+
+  /* Buttons */
+  .card-action-btn {
+    display: block;
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-align: center;
+    border: 1px solid var(--card-border);
+    cursor: pointer;
+    transition: transform 0.15s, background-color 0.15s;
+    margin-top: 12px;
+  }
+  .card-action-btn:active {
+    transform: scale(0.96);
+  }
+  .card-action-btn.primary {
+    background: linear-gradient(135deg, rgba(0, 184, 255, 0.25) 0%, rgba(0, 107, 155, 0.15) 100%);
+    border-color: var(--red-core);
+    color: #ffffff;
+    box-shadow: 0 2px 10px rgba(0, 184, 255, 0.25);
+  }
+  .card-action-btn.secondary {
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+  }
+  .card-action-btn.danger {
+    background: rgba(0, 184, 255, 0.08);
+    border-color: rgba(0, 184, 255, 0.4);
+    color: var(--red-ember);
+  }
+
+  /* Permission Items */
+  .perm-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .perm-item:last-child {
+    border-bottom: none;
+    padding-bottom: 4px;
+  }
+  .perm-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .perm-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .perm-desc {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .perm-badge {
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    border: 1px solid transparent;
+    flex-shrink: 0;
+    transition: transform 0.12s;
+  }
+  .perm-badge:active {
+    transform: scale(0.94);
+  }
+  .perm-badge.granted {
+    background: rgba(0, 184, 255, 0.12);
+    border-color: rgba(0, 184, 255, 0.35);
+    color: var(--green);
+    cursor: default;
+  }
+  .perm-badge.missing {
+    background: rgba(0, 184, 255, 0.15);
+    border-color: var(--red-core);
+    color: #8BE7FF;
+  }
+
+  /* Owner profile and developer links: visual match to the provided mobile reference */
+  .owner-card {
+    text-align: center;
+    padding: 16px 16px 14px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(5, 20, 31, 0.98), rgba(2, 11, 21, 0.98));
+    border: 1px solid rgba(0, 184, 255, 0.30);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(77, 232, 255, 0.05);
+  }
+  .creator-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: #ffb82e;
+    text-transform: uppercase;
+  }
+  .creator-name {
+    font-size: clamp(1.28rem, 5.5vw, 1.62rem);
+    font-weight: 800;
+    color: #ffffff;
+    margin: 7px 0 5px;
+    letter-spacing: 0.01em;
+  }
+  .creator-sub {
+    font-size: 0.79rem;
+    line-height: 1.55;
+    color: #b9a9bc;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+  .yt-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin-top: 14px;
+    padding: 10px 20px;
+    min-width: min(100%, 235px);
+    border-radius: 28px;
+    background: linear-gradient(135deg, #00c9ff, #009ee0);
+    color: #ffffff;
+    font-size: 0.86rem;
+    font-weight: 800;
+    letter-spacing: 0.025em;
+    box-shadow: 0 0 22px rgba(0, 184, 255, 0.32);
+  }
+  .source-credit { display: none !important; }
+  .developer-section { margin-top: 20px; }
+  .developer-list { padding: 5px 12px; }
+  .developer-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+    min-width: 0;
+    padding: 5px 0;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .developer-profile-card:active .developer-open { background: rgba(0, 184, 255, 0.18); }
+  .developer-avatar {
+    display: block;
+    width: 64px;
+    height: 64px;
+    flex: 0 0 64px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 65, 101, 0.75);
+    object-fit: cover;
+    background: #050b17;
+    box-shadow: 0 0 12px rgba(255, 50, 88, 0.28);
+  }
+  .developer-avatar.brand-avatar {
+    border-color: rgba(0, 184, 255, 0.8);
+    box-shadow: 0 0 12px rgba(0, 184, 255, 0.28);
+  }
+  .developer-copy { display: block; flex: 1 1 auto; min-width: 0; }
+  .developer-handle {
+    display: block;
+    color: #f5faff;
+    font-size: 0.86rem;
+    line-height: 1.35;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+  }
+  .developer-platform {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: #8ca9c1;
+    font-size: 0.76rem;
+    line-height: 1.3;
+  }
+  .instagram-glyph {
+    display: inline-grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    border-radius: 5px;
+    color: #fff;
+    font-size: 17px;
+    line-height: 15px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #ffca55, #ff3d81 55%, #7e4dff);
+  }
+  .developer-open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    border: 1px solid #00c8ff;
+    border-radius: 12px;
+    color: #27d9ff;
+    background: rgba(0, 184, 255, 0.035);
+    font-size: 0.61rem;
+    line-height: 1;
+    font-weight: 800;
+    white-space: nowrap;
+    letter-spacing: 0.015em;
+    box-shadow: inset 0 0 8px rgba(0, 184, 255, 0.04);
+  }
+  .developer-open svg { width: 14px; height: 14px; flex: 0 0 14px; }
+  .developer-divider { height: 1px; background: rgba(190, 225, 255, 0.13); margin: 0 0 0 64px; }
+  @media (max-width: 370px) {
+    .container { padding: 12px; }
+    .developer-list { padding: 5px 9px; }
+    .developer-profile-card { gap: 10px; }
+    .developer-avatar { width: 52px; height: 52px; flex-basis: 52px; }
+    .developer-open { padding: 8px 7px; font-size: 0.55rem; gap: 4px; }
+    .developer-open svg { width: 12px; height: 12px; flex-basis: 12px; }
+    .developer-divider { margin-left: 53px; }
+  }
+
+  /* Toast notification */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: rgba(2, 11, 21, 0.95);
+    color: #ffffff;
+    border: 1px solid var(--red-core);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+    padding: 10px 20px;
+    border-radius: 12px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    z-index: 1000;
+    opacity: 0;
+    transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #toast.show {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+
+/* HEADING design-system refinement: compact mobile settings with clear interaction states */
+:root{--hd-focus:#7ceaff;--hd-motion-fast:140ms}
+button,a,[role="button"],input,textarea,select{touch-action:manipulation}
+button,a{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--hd-focus);outline-offset:3px}
+button:disabled,[aria-disabled="true"]{opacity:.48;cursor:not-allowed;filter:saturate(.55)}
+.card,.owner-card,.developer-profile-card,.section{min-width:0}
+.card{overflow-wrap:anywhere}
+.developer-profile-card{min-height:68px;transition:background-color var(--hd-motion-fast) ease,border-color var(--hd-motion-fast) ease,transform var(--hd-motion-fast) ease}
+.developer-profile-card:active{transform:scale(.99)}
+.developer-avatar{object-fit:cover}
+.owner-card{overflow:hidden}
+.owner-card img{max-width:100%}
+input,select,textarea{max-width:100%;min-width:0}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--hd-focus)!important;box-shadow:0 0 0 2px rgba(124,234,255,.12)}
+.container{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+@media(max-width:360px){.container{padding-left:10px;padding-right:10px}.card{padding:12px}.section-title{font-size:.82rem;letter-spacing:.04em}.owner-card{padding:14px 10px}.developer-open{white-space:normal;line-height:1.25;text-align:center}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+</style>
+</head>
+<body>
+
+<!-- Sticky Header -->
+<header class="top-header">
+  <button class="nav-back-btn" onclick="goBack()" title="Back">
+    <svg fill="none" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div class="header-title">Settings</div>
+  <button class="save-pill-btn" onclick="saveAll()">SAVE</button>
+</header>
+
+<div class="container">
+
+  <!-- 1. AI Connection & Model -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      </div>
+      <div class="section-title">Gemini Live Connection</div>
+    </div>
+    <div class="card">
+      <label class="field-label">Gemini API Key</label>
+      <div class="api-key-row">
+        <div class="input-wrapper">
+          <input class="text-input" id="apiKeyInput" placeholder="AIzaSy..." type="password" autocomplete="off"/>
+          <button class="input-icon-btn" onclick="toggleApiKeyVisibility()" title="Show/Hide API key" aria-label="Show or hide API key">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" id="eyeIcon">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+        <button class="action-text-btn" onclick="pasteApiKey()">PASTE FROM CLIPBOARD</button>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <label class="field-label">AI Neural Model</label>
+        <select class="select-input" id="modelSelect">
+          <option value="models/gemini-3.1-flash-live-preview" selected>Gemini 3.1 Flash Live (Ultra-Low Latency ~700ms - Recommended)</option>
+          <option value="models/gemini-3.8-live">Gemini 3.8 Live (~900ms)</option>
+          <option value="models/gemini-2.5-flash-native-audio-preview-12-2025">Gemini 2.5 Flash Native Audio Preview (12-2025)</option>
+        </select>
+        <div class="field-hint">Ultra-low latency streaming model with instant voice response (~700ms).</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Voice & Persona -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v5M8 23h8"/></svg>
+      </div>
+      <div class="section-title">Voice &amp; Personality</div>
+    </div>
+    <div class="card">
+      <label class="field-label">Voice Timbre</label>
+      <div class="pills-grid" id="voiceGrid">
+        <div class="pill-choice" data-voice="Puck" onclick="selectVoice('Puck')">Puck</div>
+        <div class="pill-choice" data-voice="Charon" onclick="selectVoice('Charon')">Charon</div>
+        <div class="pill-choice" data-voice="Aoede" onclick="selectVoice('Aoede')">Aoede</div>
+        <div class="pill-choice" data-voice="Fenrir" onclick="selectVoice('Fenrir')">Fenrir</div>
+        <div class="pill-choice" data-voice="Kore" onclick="selectVoice('Kore')">Kore</div>
+      </div>
+
+      <div style="margin-top: 16px;">
+        <label class="field-label">Personality Tone</label>
+        <div class="pills-grid" id="personalityGrid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+          <div class="pill-choice" data-personality="Assistant Mode" onclick="selectPersonality('Assistant Mode')">Assistant</div>
+          <div class="pill-choice" data-personality="Girlfriend Mode" onclick="selectPersonality('Girlfriend Mode')">Companion</div>
+          <div class="pill-choice" data-personality="Professional Mode" onclick="selectPersonality('Professional Mode')">Executive</div>
+          <div class="pill-choice" data-personality="Focus Mode" onclick="selectPersonality('Focus Mode')">Focus</div>
+        </div>
+      </div>
+
+      <div style="margin-top: 10px;">
+        <label class="field-label">Your Preferred Name</label>
+        <div class="input-wrapper">
+          <input class="text-input" id="userNameInput" placeholder="Sir / Boss / Your Name" type="text"/>
+        </div>
+        <div class="field-hint">HEADING will address you respectfully using this name.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Memory Core -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </div>
+      <div class="section-title">Memory Core</div>
+    </div>
+    <div class="card">
+      <div class="memory-layout">
+        <div class="memory-copy">
+          <div class="switch-title">Persistent Neural Memory</div>
+          <div class="field-hint">HEADING remembers your routine, favorite songs, contacts, and preferences across restarts.</div>
+        </div>
+        <div class="memory-actions">
+          <button class="card-action-btn secondary" style="margin-top:0;" onclick="viewMemories()">VIEW MEMORIES</button>
+          <button class="card-action-btn danger" style="margin-top:0;" onclick="clearMemories()">CLEAR ALL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. System Permissions & Health -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      </div>
+      <div class="section-title">System Permissions</div>
+    </div>
+    <div class="card">
+      <div class="perm-item">
+        <div class="perm-info">
+          <div class="perm-name">Microphone Access</div>
+          <div class="perm-desc">Required for real-time voice streaming</div>
+        </div>
+        <div class="perm-badge missing" id="permMic" onclick="requestPerm('mic')">ALLOW</div>
+      </div>
+
+      <div class="perm-item">
+        <div class="perm-info">
+          <div class="perm-name">Background Service / Notifications</div>
+          <div class="perm-desc">Allows HEADING to stay active in background</div>
+        </div>
+        <div class="perm-badge missing" id="permNotification" onclick="requestPerm('notification')">ALLOW</div>
+      </div>
+
+      <div class="perm-item">
+        <div class="perm-info">
+          <div class="perm-name">Unrestricted Battery</div>
+          <div class="perm-desc">Prevents system from killing background assistant</div>
+        </div>
+        <div class="perm-badge missing" id="permBattery" onclick="requestPerm('battery')">ALLOW</div>
+      </div>
+
+      <div class="perm-item">
+        <div class="perm-info">
+          <div class="perm-name">Accessibility Automation</div>
+          <div class="perm-desc">Autonomous phone screen touch, type, and control</div>
+        </div>
+        <div class="perm-badge missing" id="permAccessibility" onclick="requestPerm('accessibility')">ALLOW</div>
+      </div>
+
+      <div class="perm-item">
+        <div class="perm-info">
+          <div class="perm-name">Modify System Settings</div>
+          <div class="perm-desc">Adjust screen brightness and system volume</div>
+        </div>
+        <div class="perm-badge missing" id="permSettings" onclick="requestPerm('settings')">ALLOW</div>
+      </div>
+
+      <div class="perm-item">
+        <div class="perm-info">
+          <div class="perm-name">Contacts Access</div>
+          <div class="perm-desc">Call and message contacts by spoken name</div>
+        </div>
+        <div class="perm-badge missing" id="permContacts" onclick="requestPerm('contacts')">ALLOW</div>
+      </div>
+
+      <button class="card-action-btn primary" onclick="grantAllPerms()">GRANT ALL PERMISSIONS</button>
+    </div>
+  </div>
+
+  <!-- 7. Owner & Developer -->
+  <div class="section">
+    <div class="owner-card">
+      <div class="creator-title">Owner &amp; Developer</div>
+      <div class="creator-name">Veer Prajapati</div>
+      <div class="creator-sub">Vibe-Coder &bull; AI Systems Engineer &bull; AI Graphic Designer</div>
+      <div>
+        <div class="yt-badge" aria-label="Creator social handle">
+          <svg fill="currentColor" height="16" viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+          @Gojo_Satoru_18__
+        </div>
+      </div>
+      <div style="margin-top:10px; font-size:0.70rem; color:var(--text-muted); font-weight:600;">
+        HEADING • AI Assistant
+      </div>
+    </div>
+  </div>
+
+
+  <!-- 8. Developer contact cards — kept inside the same scrolling settings container -->
+  <div class="section developer-section">
+    <div class="section-header">
+      <div class="section-icon" aria-hidden="true">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <div class="section-title">Connect With The Developer</div>
+    </div>
+    <div class="card developer-list">
+      <a class="developer-profile-card" href="https://www.instagram.com/Gojo_Satoru_18__/" aria-label="Open Instagram profile Gojo Satoru 18">
+        <img class="developer-avatar" src="images/cricket-edits-avatar.png" alt="Cricket Edits developer profile" loading="eager" />
+        <span class="developer-copy">
+          <span class="developer-handle">@gojo_satoru_18__</span>
+          <span class="developer-platform"><span class="instagram-glyph" aria-hidden="true">◎</span> Instagram Creator</span>
+        </span>
+        <span class="developer-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>OPEN INSTAGRAM</span>
+      </a>
+      <div class="developer-divider"></div>
+      <a class="developer-profile-card" href="https://www.instagram.com/build.with.veer/" aria-label="Open Instagram profile Build With Veer">
+        <img class="developer-avatar brand-avatar" src="images/build-with-veer-logo.png" alt="Build With Veer logo" loading="eager" />
+        <span class="developer-copy">
+          <span class="developer-handle">@build.with.veer</span>
+          <span class="developer-platform"><span class="instagram-glyph" aria-hidden="true">◎</span> Instagram Creator</span>
+        </span>
+        <span class="developer-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>OPEN INSTAGRAM</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Advanced settings are kept available, but collapsed by default so the reference screen stays clean. -->
+  <details class="advanced-settings">
+    <summary>ADVANCED SETTINGS</summary>
+    <div class="advanced-settings-body">
+  <!-- 3. Spoken Language Core -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
+      </div>
+      <div class="section-title">Spoken Language Core</div>
+    </div>
+    <div class="card">
+      <label class="field-label">Conversation Language</label>
+      <select class="select-input" id="languageSelect">
+        <option value="Auto (All Indian Languages)">Auto (All Indian Languages - Smart Switch)</option>
+        <option value="English">English (Indian / Global)</option>
+        <option value="Hindi">Hindi (हिंदी)</option>
+        <option value="Hinglish">Hinglish (Hindi + English)</option>
+        <option value="Telugu">Telugu (తెలుగు / Telugish)</option>
+        <option value="Tamil">Tamil (தமிழ் / Tanglish)</option>
+        <option value="Bengali">Bengali (বাংলা)</option>
+        <option value="Marathi">Marathi (मराठी)</option>
+        <option value="Bhojpuri">Bhojpuri / Bihari (भोजपुरी)</option>
+        <option value="Punjabi">Punjabi (ਪੰਜਾਬੀ)</option>
+        <option value="Gujarati">Gujarati (ગુજરાતી)</option>
+        <option value="Kannada">Kannada (ಕನ್ನಡ)</option>
+        <option value="Malayalam">Malayalam (മലയാളം)</option>
+        <option value="Odia">Odia (ଓଡ଼ିଆ)</option>
+        <option value="Urdu">Urdu (اردو)</option>
+      </select>
+      <div class="field-hint">Select a specific Indian language to force HEADING to talk ONLY in that language. Select Auto to dynamically mirror whatever language you speak.</div>
+    </div>
+  </div>
+
+  <!-- 3. Biometrics & Voice Security -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div class="section-title">Owner Biometrics</div>
+    </div>
+    <div class="card">
+      <div class="switch-row">
+        <div class="switch-label-area">
+          <div class="switch-title">Enforce Owner Voice Biometrics</div>
+          <div class="switch-subtitle">Commands and actions execute only when spoken by the verified owner.</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="switchOwnerVoice"/>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <button class="card-action-btn primary" onclick="openVoiceEnrollment()">TRAIN &amp; TEST OWNER VOICE</button>
+    </div>
+  </div>
+
+  <!-- 4. Media & Automations -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </div>
+      <div class="section-title">Automations</div>
+    </div>
+    <div class="card">
+      <div class="switch-row">
+        <div class="switch-label-area">
+          <div class="switch-title">YouTube Automation</div>
+          <div class="switch-subtitle">Seamless song search, direct playback, and media control (zero API key required).</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="switchYouTube" checked/>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+
+    </div>
+  </details>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+  let selectedVoice = "Puck";
+  let selectedPersonality = "Assistant Mode";
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2400);
+  }
+
+  function goBack() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.onBackClicked) {
+      window.HeadingSettingsBridge.onBackClicked();
+    }
+  }
+
+  function pasteApiKey() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.pasteApiKey) {
+      window.HeadingSettingsBridge.pasteApiKey();
+    }
+  }
+
+  function setApiKey(key) {
+    document.getElementById('apiKeyInput').value = key;
+    showToast('API Key pasted');
+  }
+
+  function toggleApiKeyVisibility() {
+    const input = document.getElementById('apiKeyInput');
+    if (input.type === 'password') {
+      input.type = 'text';
+    } else {
+      input.type = 'password';
+    }
+  }
+
+  function selectVoice(voice) {
+    selectedVoice = voice;
+    document.querySelectorAll('#voiceGrid .pill-choice').forEach(el => {
+      if (el.getAttribute('data-voice') === voice) {
+        el.classList.add('selected');
+      } else {
+        el.classList.remove('selected');
+      }
+    });
+  }
+
+  function selectPersonality(personality) {
+    selectedPersonality = personality;
+    document.querySelectorAll('#personalityGrid .pill-choice').forEach(el => {
+      if (el.getAttribute('data-personality') === personality) {
+        el.classList.add('selected');
+      } else {
+        el.classList.remove('selected');
+      }
+    });
+  }
+
+  function openVoiceEnrollment() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.openVoiceEnrollment) {
+      window.HeadingSettingsBridge.openVoiceEnrollment();
+    }
+  }
+
+  function viewMemories() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.viewMemories) {
+      window.HeadingSettingsBridge.viewMemories();
+    }
+  }
+
+  function clearMemories() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.clearMemories) {
+      window.HeadingSettingsBridge.clearMemories();
+    }
+  }
+
+  function requestPerm(type) {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.requestPermission) {
+      window.HeadingSettingsBridge.requestPermission(type);
+    }
+  }
+
+  function grantAllPerms() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.requestAllPermissions) {
+      window.HeadingSettingsBridge.requestAllPermissions();
+    }
+  }
+
+  function setBadgeState(elementId, isGranted) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    if (isGranted) {
+      el.textContent = "ACTIVE";
+      el.className = "perm-badge granted";
+    } else {
+      el.textContent = "ALLOW";
+      el.className = "perm-badge missing";
+    }
+  }
+
+  window.updatePermissions = function(permsJsonStr) {
+    try {
+      const p = typeof permsJsonStr === 'string' ? JSON.parse(permsJsonStr) : permsJsonStr;
+      setBadgeState('permMic', p.mic);
+      setBadgeState('permNotification', p.notification);
+      setBadgeState('permBattery', p.battery);
+      setBadgeState('permAccessibility', p.accessibility);
+      setBadgeState('permSettings', p.settings);
+      setBadgeState('permContacts', p.contacts);
+    } catch (e) {
+      console.error("Failed to parse permissions", e);
+    }
+  };
+
+  window.initSettings = function(settingsJsonStr) {
+    try {
+      const s = typeof settingsJsonStr === 'string' ? JSON.parse(settingsJsonStr) : settingsJsonStr;
+      if (s.apiKey) document.getElementById('apiKeyInput').value = s.apiKey;
+      if (s.model) document.getElementById('modelSelect').value = s.model;
+      if (s.voice) selectVoice(s.voice);
+      if (s.language) document.getElementById('languageSelect').value = s.language;
+      if (s.personality) selectPersonality(s.personality);
+      if (s.userName) document.getElementById('userNameInput').value = s.userName;
+      if (s.ownerVoiceEnabled !== undefined) {
+        document.getElementById('switchOwnerVoice').checked = s.ownerVoiceEnabled;
+      }
+      if (s.youtubeEnabled !== undefined) {
+        document.getElementById('switchYouTube').checked = s.youtubeEnabled;
+      }
+      if (s.permissions) {
+        window.updatePermissions(s.permissions);
+      }
+    } catch (e) {
+      console.error("Failed to init settings", e);
+    }
+  };
+
+  window.updateSettings = window.initSettings;
+
+  function saveAll() {
+    const payload = {
+      apiKey: document.getElementById('apiKeyInput').value.trim(),
+      model: document.getElementById('modelSelect').value,
+      voice: selectedVoice,
+      language: document.getElementById('languageSelect').value,
+      personality: selectedPersonality,
+      userName: document.getElementById('userNameInput').value.trim(),
+      ownerVoiceEnabled: document.getElementById('switchOwnerVoice').checked,
+      youtubeEnabled: document.getElementById('switchYouTube').checked
+    };
+
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.saveSettings) {
+      window.HeadingSettingsBridge.saveSettings(JSON.stringify(payload));
+    }
+  }
+
+  // Initial defaults
+  selectVoice("Puck");
+  selectPersonality("Assistant Mode");
+</script>
+
+</body>
+</html>

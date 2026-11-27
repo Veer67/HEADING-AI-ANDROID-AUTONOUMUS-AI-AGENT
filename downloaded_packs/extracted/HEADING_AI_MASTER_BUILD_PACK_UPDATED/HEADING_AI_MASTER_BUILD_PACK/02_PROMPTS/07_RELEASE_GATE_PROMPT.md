@@ -1,0 +1,3 @@
+# Prompt 07 — Release gate
+
+Do not release based on screenshots or a successful compile alone. Produce a release checklist covering clean build, unit/instrumentation/UI tests, offline airplane-mode behavior, memory sync/conflicts/deletion, model download checksum, low RAM/storage, thermal behavior, USB permission/attach/detach, network test cancellation/data usage, screen capture consent/stop, accessibility automation approval gates, secrets scan, dependency/license notices, app identity variants and privacy disclosures. Report pass/fail/not-tested with evidence. Do not sign or publish without explicit owner approval.

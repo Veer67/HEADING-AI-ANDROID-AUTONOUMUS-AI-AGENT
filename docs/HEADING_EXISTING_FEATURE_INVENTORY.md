@@ -1,0 +1,36 @@
+# HEADING AI — Existing Feature Inventory & Preservation Matrix
+
+**Package / Namespace:** `heading.ai.ztra`  
+**Application ID:** `ai.heading.assistant`  
+**Gradle Version:** `1.9.2` (`versionCode = 192`) • **Settings Identity Card:** `1.9.15` (Owner & Developer: Veer Prajapati)  
+**Target SDK:** `compileSdk = 35`, `targetSdk = 34`, `minSdk = 26`  
+**Primary UI Architecture (Confirmed Option 2):** HTML5 + CSS3 + Vanilla JavaScript served via `androidx.webkit.WebViewAssetLoader` (`https://appassets.androidplatform.net/assets/...`). Compose is disabled as primary UI (`AppPreferences.useComposeUi = false`).
+
+---
+
+## 1. Feature Preservation & Status Matrix
+
+| Feature Area | Primary Source Files | Dependencies / APIs | Screens / Triggers | Audit Status Before Phase 2 | Target Status (Phases 2–9) |
+|---|---|---|---|---|---|
+| **Real-Time Gemini Live Audio & WebSocket** | `background/HeadingConversationService.kt`, `network/GeminiLiveWebSocket.kt`, `audio/AudioRecorder.kt`, `audio/AudioPlayer.kt` | OkHttp WebSocket, `AudioRecord`, `AudioTrack`, `FOREGROUND_SERVICE_MICROPHONE` | Home Orb, Chat Inline Mic, Notification | Working | **Preserved** (`HeadingConversationService` audio/WebSocket lifecycle intact) |
+| **Offline Wake-Word & Speaker Verification** | `audio/VoskModelManager.kt`, `audio/SpeakerVerifier.kt`, `ui/voice/VoiceEnrollmentActivity.kt` | `com.alphacephei:vosk-android:0.3.75`, `jna:5.13.0`, bundled `model-en-us` & `model-spk` | Wake standby, Chat offline voice, Hub -> Offline AI | Working | **Preserved** & wired into HTML Offline AI & Chat Mic |
+| **HTML5/CSS3/JS Primary UI & Visual Identity** | `assets/hud/index.html`, `assets/chat/chat.html`, `assets/settings/settings.html`, `assets/hub/hub.html`, `ui/webview/HeadingWebViewHelper.kt` | `androidx.webkit:webkit:1.12.0` (`WebViewAssetLoader`), `MainActivity`, `ChatActivity`, `SettingsActivity`, `HeadingHubActivity` | Default launcher & all primary routes | Partial (Compose default `useComposeUi = true`; insecure `file://`) | **Primary UI** via `WebViewAssetLoader` (`appassets.androidplatform.net`) |
+| **Room SQLite Memory Core** | `data/memory/MemoryEntity.kt`, `MemoryDao.kt`, `MemoryDatabase.kt`, `MemoryRepository.kt`, `MemoryManager.kt` | `androidx.room:room-runtime:2.6.1`, `room-ktx`, `kapt` | Chat learn, Settings Memory Core, HTML Hub -> Memory, `MemoryActivity` | Working (secret filter present) | **Preserved & Surfaced** across HTML Memory Center & Offline Engine |
+| **Persistent Chat Turn Repository & Composer** | `data/repository/ChatRepository.kt`, `data/model/ChatTurn.kt`, `ui/chat/ChatActivity.kt`, `assets/chat/chat.html` | `Gson`, `SharedPreferences`, `PickVisualMedia`, `OpenDocument` | Chat Screen | Partial (missing attachment flow, offline mode routing, & fallback consent) | **Upgraded** (Photo/Doc picker, inline mic, Network Mode pill, multi-provider & offline local routing) |
+| **Hardware-Backed Secret Storage** | `security/SecretStorage.kt`, `data/preferences/AppPreferences.kt` | `androidx.security:security-crypto:1.1.0-alpha06` (`MasterKey` AES-256 GCM) | Settings -> Providers & API Keys | Working | **Hardened** (never leak raw keys to JS DOM when not explicitly revealed; redaction enforced) |
+| **7-Provider Cloud Router & Network Modes** | `network/provider/AiProvider.kt`, `GeminiProvider.kt`, `OpenAiCompatibleProvider.kt`, `ClaudeProvider.kt`, `ProviderRouter.kt`, `NetworkMode.kt` | OkHttp REST & SSE (`gemini`, `openai`, `claude`, `deepseek`, `qwen`, `mistral`, `openrouter`) | Settings -> Providers, Chat Engine Card, Network Mode selector | Broken fallback (silent Gemini fallback + missing 4 network modes + model name mismatch) | **Fixed** (4 Network Modes, zero silent fallback, explicit consent, true Gemini SSE, unified capabilities) |
+| **Developer Social Links** | `assets/settings/settings.html`, `ui/settings/SettingsActivity.kt` | Local PNG avatars (`cricket-edits-avatar.png`, `build-with-veer-logo.png`), `Intent.ACTION_VIEW` | Settings -> Connect With The Developer | Partially working (URL override needed fallback/scheme handling) | **Verified Working** (`@gojo_satoru_18__` & `@build.with.veer` open externally cleanly) |
+| **Offline Conversation & Local Tasks** | `offline/OfflineAiManager.kt`, `offline/OfflineConversationEngine.kt`, `offline/SafWorkspaceManager.kt`, `automation/task/TaskExecutionStore.kt` | Vosk STT, Android TTS, SAF `OpenDocumentTree`, `LiteRT-LM` catalog, Room Memory | Chat in `OFFLINE_ONLY`, Hub -> Offline / Tasks / Files | Catalog only (no offline local task/chat/SAF router) | **Implemented** (local chat/command planner, SAF scoped file read/write, task history & verification) |
+| **Safety Gate & MCP Tool Registry** | `automation/safety/SafetyPolicyEngine.kt`, `mcp/McpHubManager.kt` | `T0–T3` risk tiers, schema pinning hash, untrusted output wrapper, 6-digit PIN pairing | Hub -> MCP / Safety, Autonomous tasks | Partial (missing schema drift detection & `T0–T3` enum clarity) | **Upgraded** (`T0–T3` tiers, schema drift check, untrusted tool output tagging, HTML Hub panel) |
+| **Device Intelligence & Ping** | `device/DeviceTelemetryManager.kt` | `BatteryManager`, `PowerManager`, `ActivityManager`, `StatFs`, `TrafficStats`, `UsbManager`, OkHttp HEAD | Hub -> Device Intel | Working in Kotlin (not yet in HTML UI) | **Wired to HTML Hub** with real measured/unavailable labels & NetworkMode-aware ping |
+| **Independent Desktop Agent (Ubuntu & Windows)** | `desktop_agent/heading_desktop_agent.py`, `desktop_agent/playwright_adapter.py`, `mcp/DesktopCompanionClient.kt` | Python 3 stdlib, XDG Portal / AT-SPI / `xdotool` (Linux), Win32 / UIA (Windows), Playwright, Ollama | Separate desktop companion + Hub -> Desktops | Legacy `heading_agent.py` (fixed token, `0.0.0.0`, SVG VNC) | **Architected & Built Separately** (loopback/PIN pairing, cap discovery, app scan, SCOPED files, Playwright approval gate) |
+| **Screen Vision (`MediaProjection`)** | `vision/ScreenCaptureManager.kt`, `background/HeadingConversationService.kt` | `MediaProjection`, `FOREGROUND_SERVICE_MEDIA_PROJECTION` | Home dock `VISION`, Notification Stop | Working | **Preserved** (consent-only session + visible active status & Stop) |
+| **Remote Desktop Activity (`VNC`)** | `ui/remote/RemoteDesktopActivity.kt`, `assets/remote/remote.html` | Legacy WebView | Excluded from navigation | Legacy unused shell (insecure `file://`) | **Hardened to `WebViewAssetLoader`** & kept excluded from active navigation |
+
+---
+
+## 2. Data Schemas & Migration Compatibility
+- **`heading_memory_db` (Room v1):** `memories (id, category, key, value, rawText, timestamp)`. Zero breaking schema changes.
+- **`heading_task_execution` (`SharedPreferences`):** `active_task_state_v1` preserved + additive `task_history_v1` JSON array for multi-task execution history & crash reconciliation (`unknown_after_disconnect`).
+- **`heading_prefs` (`SharedPreferences`):** Adds `key_network_mode` (`OFFLINE_ONLY` | `LAN_ONLY` | `ONLINE_ALLOWED` | `ASK_BEFORE_CLOUD`), `key_explicit_fallback_consent`, `key_saf_workspaces`, `key_paired_desktops`, while preserving all existing keys (`key_use_compose_ui` defaults to `false`).
+- **`heading_secure_secrets` (`EncryptedSharedPreferences`):** Hardware-backed MasterKey AES256-GCM storing `provider_key_<id>`, `mcp_token_<clientId>`, `desktop_token_<deviceId>`.

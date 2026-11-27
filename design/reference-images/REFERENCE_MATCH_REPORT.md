@@ -1,0 +1,15 @@
+# HEADING AI — Visual Reference Parity & Match Report
+
+## Summary Comparison Against `home-chat-settings-6panel-reference-01.png`
+
+| Reference Panel | Target Composable (`ui/compose/`) | Visual & Functional Parity Checks |
+|---|---|---|
+| **Panel 1 (Home)** | `HomeDashboardScreen` (`HomeAndModals.kt`) + `HeadingBottomDock` (`HeadingCommonUi.kt`) | • Top bar: Menu icon + `HEADING AI` wordmark (`HEADING` white, `AI` cyan `#33CFFF`) + 34dp orb badge<br>• Status header: Left `ONLINE / SYSTEM READY` green indicator, right `VOICE / TAP ORB` indicator<br>• Centerpiece 214dp `HeadingOrb` Canvas reactor<br>• Beveled card: `Hello Veer` / `How can I help you today?` + chevron<br>• 4 Quick Tiles: `Chat`, `Voice`, `Tools`, `Tasks` + compact `Memory`, `Device Intel`, `Offline AI` chips on Home<br>• Pill composer: `Tap to speak or type...` + Mic + Submit arrow<br>• Bottom 3-tab dock: `Home`, `Chat`, `Settings` |
+| **Panel 2 (Chat)** | `ChatWorkspaceScreen` (`ChatScreen.kt`) | • Top bar: Back arrow + `HEADING AI` / `JARVIS • CHAT` subtitle + provider engine chip + options menu<br>• Empty state: 38dp orb avatar + cyan-bordered greeting card + 2-column 6 Starter Chips (`Code Help`, `Ideas`, `Study`, `Create`, `Automation`, `General`)<br>• Message stream: Copy & Retry actions, attachment chip, `+` Photo Picker / Document Picker menu, Send button |
+| **Panel 3 (Settings)** | `SettingsHomeScreen` (`SettingsScreen.kt`) | • Brand header card: 64dp orb, `HEADING AI`, `Built by Veer`, `LEARN • BUILD • GROW`, `heading.ai.ztra`, `1.9.15`<br>• `Owner & Developer`: `Veer Prajapati — Vibe Coder | AI Builder | Developer`<br>• `Connect With Developer`: `@Gojo_Satoru_18__` & `@build.with.veer`<br>• Functional system modules (`AI Providers`, `Voice & Personality`, `Memory Center`, `Offline AI Library`, `Agents & Tasks`, `Device Intelligence`, `MCP Hub`) + `Permissions & Privacy`, `App Information`, `Help & Support` |
+| **Panel 4 (Core Orb & Branding)** | `HeadingOrb` & `HeadingMiniOrb` (`HeadingOrb.kt`) | Pure Jetpack Compose `Canvas` concentric arc ticks, counter-rotating rings, radial halo, reactive voice amplitude pulse, and `reducedMotion` static fallback (zero raster stretch artifacts). |
+| **Panel 5 (Voice Overlay)** | `VoiceAssistantOverlay` (`HomeAndModals.kt`) | Centered HUD dialog with central Mic orb, animated reactive waveform bars, real `Listening...` / `Speaking...` / `Thinking...` states, live transcript preview, `Mute/Mic`, `Interrupt`, `Stop`, and `Close` buttons. |
+| **Panel 6 (Quick Tools Modal)** | `QuickToolsModal` (`HomeAndModals.kt`) | 3×2 HUD action grid (`Generate Image`, `Read PDF`, `Search Web`, `Run Code`, `Control Phone`, `System Info`) where every tile dispatches a real Android flow or Chat/Module route. |
+
+## Verification Method Note
+Visual widget hierarchy, `Modifier.testTag` presence, 3-tab dock routing, and modal toggles were verified via Robolectric Compose UI test (`HeadingComposeUiTest`). Live pixel screenshots on a physical/streaming Android device could not be captured inside the headless build container (no ADB/emulator available to agent).

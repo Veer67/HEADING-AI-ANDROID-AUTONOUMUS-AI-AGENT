@@ -1,0 +1,41 @@
+# 18 — Glossary
+
+- **Agent:** software that can plan and call tools toward a goal, not only generate text.
+- **Tool call:** structured request to an available capability.
+- **Tool registry:** authoritative list of tools and schemas.
+- **Orchestrator:** coordinates planning, routing, approvals, tools, state and verification.
+- **Specialist agent:** bounded sub-agent for browser, desktop apps or another domain.
+- **MCP:** Model Context Protocol, standard interface for AI clients to connect to tools/context providers.
+- **JSON-RPC:** request/response protocol transportable over stdio or network.
+- **AT-SPI:** Assistive Technology Service Provider Interface used by Linux accessibility tooling.
+- **UI Automation/UIA:** Windows interface for inspecting/operating supported controls.
+- **DOM:** Document Object Model representing a webpage.
+- **Playwright:** browser automation framework with locators, contexts and tracing.
+- **CDP:** Chrome DevTools Protocol for browser instrumentation/control.
+- **WebView:** embedded browser component in Android app.
+- **WebViewAssetLoader:** serves app-local WebView resources under a controlled web origin.
+- **MediaProjection:** Android consent-based screen capture/projection API.
+- **X11:** older Linux display system with broad client access.
+- **Wayland:** modern Linux display protocol with stronger client isolation.
+- **XDG Desktop Portal:** desktop-mediated interface for user-consented screen/input access.
+- **PipeWire:** multimedia pipeline used for Linux screen-cast streams.
+- **EIS:** Emulated Input Service for supported portal input paths.
+- **VNC/RDP:** remote display and input protocols; not AI semantic automation by themselves.
+- **noVNC:** browser-based VNC client.
+- **RAG:** retrieval-augmented generation over indexed documents.
+- **Embedding:** vector representation used for similarity search.
+- **FTS:** full-text search, often simpler and more efficient than vectors for local notes.
+- **Quantization:** reducing model weight precision to lower memory use with possible quality trade-offs.
+- **KV cache:** model memory for attention keys/values over context tokens.
+- **Tool schema:** typed argument/result contract, often JSON Schema.
+- **Risk tier:** deterministic classification of an action's effect/consequence.
+- **Postcondition:** expected state after action, independently read to verify.
+- **Idempotency:** repeating an operation does not create additional effects after first success.
+- **Prompt injection:** untrusted content attempts to redirect the model or exceed the user's intent.
+- **Taint marking:** label external content as untrusted data, not instructions.
+- **Least privilege:** grant minimum access needed for current task.
+- **Device pairing:** authenticated binding between Android and desktop agent.
+- **LAN:** local network; may work without public internet.
+- **Relay:** intermediary for devices on different networks.
+- **Audit log:** structured record of actions, approvals and results with sensitive values redacted.
+- **WebView bridge:** narrow typed interface between JS UI and Android native code.

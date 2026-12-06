@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import heading.ai.ztra.automation.contacts.ContactResolutionResult
 import heading.ai.ztra.automation.contacts.ContactResolver
+import heading.ai.ztra.automation.safety.SafetyPolicyEngine
 import heading.ai.ztra.util.ActivityLauncherHelper
 import kotlinx.coroutines.delay
 import java.net.URLEncoder
@@ -462,9 +463,51 @@ class PhoneControlManager(
     // Web Search & URL Opening (No API needed — opens Chrome/Browser)
     // -------------------------------------------------------------
 
+    internal fun validateSafeWebUri(rawUrl: String, normalizeDomain: Boolean = false): Pair<Uri?, String?> {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return null to "Blocked empty URL."
+
+        val (rawPolicyOk, rawPolicyReason) = SafetyPolicyEngine.validateNavigationUri(trimmed)
+        if (!rawPolicyOk) return null to rawPolicyReason
+
+        val explicitSchemeMatch = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):").find(trimmed)
+        if (explicitSchemeMatch != null) {
+            val scheme = explicitSchemeMatch.groupValues[1].lowercase(Locale.ROOT)
+            if (scheme != "http" && scheme != "https") {
+                return null to "Blocked unsupported URL scheme '$scheme:'."
+            }
+        }
+
+        val resolvedUrl = if (normalizeDomain) {
+            DomainNormalizer.normalizeToUrl(trimmed)
+        } else if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+
+        val (resolvedPolicyOk, resolvedPolicyReason) = SafetyPolicyEngine.validateNavigationUri(resolvedUrl)
+        if (!resolvedPolicyOk) return null to resolvedPolicyReason
+
+        val uri = try {
+            Uri.parse(resolvedUrl)
+        } catch (_: Exception) {
+            null
+        } ?: return null to "Invalid URL."
+
+        val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+            return null to "Blocked invalid or non-HTTP(S) navigation target."
+        }
+        return uri to null
+    }
+
     fun openUrl(rawUrl: String): String {
-        val normalized = DomainNormalizer.normalizeToUrl(rawUrl)
-        val uri = Uri.parse(normalized)
+        val (uri, blockedReason) = validateSafeWebUri(rawUrl, normalizeDomain = true)
+        if (uri == null) {
+            return blockedReason ?: "Blocked unsafe URL navigation."
+        }
+        val normalized = uri.toString()
         val tabAppId = "${context.packageName}_tab_${System.currentTimeMillis()}"
 
         val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -497,12 +540,8 @@ class PhoneControlManager(
         val baseTime = System.currentTimeMillis()
 
         for ((index, rawUrl) in urls.withIndex()) {
-            val urlString = if (rawUrl.startsWith("http://", ignoreCase = true) || rawUrl.startsWith("https://", ignoreCase = true)) {
-                rawUrl
-            } else {
-                "https://$rawUrl"
-            }
-            val uri = Uri.parse(urlString)
+            val (uri, _) = validateSafeWebUri(rawUrl, normalizeDomain = false)
+            if (uri == null) continue
             val tabAppId = "${context.packageName}_tab_${baseTime}_$index"
 
             val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -527,9 +566,9 @@ class PhoneControlManager(
                 }
             }
 
-            // Delay 400ms between multiple tabs so Chrome creates separate tab tasks
+            // Brief 150ms pacing between tabs so Chrome creates separate tab tasks quickly
             if (urls.size > 1 && index < urls.size - 1) {
-                delay(400L)
+                delay(150L)
             }
         }
         return anyLaunched

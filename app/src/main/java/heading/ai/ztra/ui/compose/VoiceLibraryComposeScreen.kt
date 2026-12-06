@@ -112,9 +112,9 @@ fun VoiceLibraryComposeScreen(
                     }
                     OutlinedButton(
                         onClick = onOpenProvidersOrVoiceSettings,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("voice_open_el_credits_btn")
                     ) {
-                        Text("Voice Settings", color = HeadingColors.CyanBright)
+                        Text("API Key & Credits", color = HeadingColors.CyanBright)
                     }
                 }
             }

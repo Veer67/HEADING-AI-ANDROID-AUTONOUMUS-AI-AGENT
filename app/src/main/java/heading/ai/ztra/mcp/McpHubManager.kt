@@ -14,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 
@@ -21,7 +22,8 @@ data class McpPairedClient(
     val clientId: String,
     val clientName: String,
     val pairedAtMs: Long,
-    val allowedScopes: Set<String>
+    val allowedScopes: Set<String>,
+    val lastSeenMs: Long = 0L
 )
 
 data class McpAuditEntry(
@@ -35,6 +37,26 @@ data class McpAuditEntry(
 data class McpPairingPin(
     val pin: String,
     val expiresAtMs: Long
+)
+
+data class DesktopClaimRequest(
+    val pin: String,
+    val deviceId: String,
+    val deviceName: String,
+    val osName: String,
+    val sessionType: String,
+    val companionUrl: String,
+    val desktopToken: String,
+    val capabilities: List<String> = emptyList(),
+    val remoteIp: String = "local"
+)
+
+data class DesktopClaimResult(
+    val clientId: String,
+    val mobileToken: String,
+    val deviceId: String,
+    val resolvedCompanionUrl: String,
+    val scopes: Set<String>
 )
 
 /**
@@ -51,6 +73,19 @@ class McpHubManager private constructor(
     private val rateWindowMs = 10_000L
     private val maxCallsPerWindow = 30
     private val clientCallTimestamps = mutableMapOf<String, MutableList<Long>>()
+    private val pairAttemptTimestamps = mutableMapOf<String, MutableList<Long>>()
+    @Volatile
+    private var failedPinAttempts = 0
+
+    @Volatile
+    private var desktopClaimListener: ((DesktopClaimRequest, String) -> Result<String>)? = null
+
+    fun setDesktopClaimListener(listener: (DesktopClaimRequest, String) -> Result<String>) {
+        desktopClaimListener = listener
+    }
+
+    private fun constantTimeEquals(a: String, b: String): Boolean =
+        MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
 
     private val metaPrefs = context.getSharedPreferences("heading_mcp_meta", Context.MODE_PRIVATE)
     private val serverHost = McpServerHost(this)
@@ -70,6 +105,9 @@ class McpHubManager private constructor(
     val isServerRunning: StateFlow<Boolean> = serverHost.isRunning
     val serverPort: StateFlow<Int> = serverHost.boundPort
 
+    private val _bindAddress = MutableStateFlow("0.0.0.0")
+    val bindAddress: StateFlow<String> = _bindAddress.asStateFlow()
+
     @Volatile
     private var toolExecutorOverride: ToolExecutor? = null
 
@@ -78,13 +116,20 @@ class McpHubManager private constructor(
     }
 
     fun startServer(bindAddress: String = "0.0.0.0", port: Int = McpServerHost.DEFAULT_PORT): Result<Int> {
-        val result = serverHost.start(bindAddress, port)
+        val cleanBind = bindAddress.trim().ifBlank { "0.0.0.0" }
+        _bindAddress.value = cleanBind
+        val result = serverHost.start(cleanBind, port)
         result.onSuccess { bound ->
-            appendAudit("System", "mcp/http", true, "LAN MCP server listening on $bindAddress:$bound")
+            appendAudit("System", "mcp/http", true, "MCP server listening on $cleanBind:$bound")
         }.onFailure { err ->
             appendAudit("System", "mcp/http", false, "Failed starting MCP server: ${err.message}")
         }
         return result
+    }
+
+    fun enableAndStartServer(bindAddress: String = "0.0.0.0", port: Int = McpServerHost.DEFAULT_PORT): Result<Int> {
+        setEnabled(true)
+        return startServer(bindAddress = bindAddress, port = port)
     }
 
     fun stopServer() {
@@ -109,26 +154,22 @@ class McpHubManager private constructor(
     fun generatePairingPin(): McpPairingPin {
         val code = (100000 + random.nextInt(900000)).toString()
         val pin = McpPairingPin(code, System.currentTimeMillis() + 120_000L)
+        failedPinAttempts = 0
         _activePin.value = pin
         appendAudit("System", "mcp/pairing", true, "Generated 2-minute pairing PIN")
         return pin
     }
 
-    fun approvePairing(clientName: String, submittedPin: String, scopes: Set<String> = setOf("device_status", "perceive_screen")): Result<String> {
-        if (!_isEnabled.value) {
-            return Result.failure(IllegalStateException("Enable MCP Hub before pairing a client"))
-        }
-        val current = _activePin.value
-            ?: return Result.failure(IllegalStateException("No active pairing PIN; generate one first"))
-        if (System.currentTimeMillis() > current.expiresAtMs) {
-            _activePin.value = null
-            return Result.failure(IllegalStateException("Pairing PIN expired"))
-        }
-        if (current.pin != submittedPin.trim()) {
-            appendAudit(clientName, "mcp/pair", false, "Invalid pairing PIN rejected")
-            return Result.failure(SecurityException("Invalid pairing PIN"))
-        }
+    fun approvePairing(
+        clientName: String,
+        submittedPin: String,
+        scopes: Set<String> = setOf("device_status", "perceive_screen"),
+        remoteIp: String = "local"
+    ): Result<String> {
+        val pinVerdict = verifyAndCheckRateLimit(clientName, submittedPin, "mcp/pair", remoteIp)
+        pinVerdict.onFailure { return Result.failure(it) }
 
+        failedPinAttempts = 0
         val clientId = "mcp-${UUID.randomUUID().toString().take(8)}"
         val token = UUID.randomUUID().toString().replace("-", "")
         preferences.secretStorage.setMcpSecret(clientId, token)
@@ -144,6 +185,121 @@ class McpHubManager private constructor(
         _activePin.value = null
         appendAudit(client.clientName, "mcp/pair", true, "Paired client with scopes: ${scopes.joinToString()}")
         return Result.success(token)
+    }
+
+    /**
+     * Authorizes a Windows or Ubuntu Desktop Companion that submits a phone-generated 6-digit PIN.
+     * Issues a mobile MCP token back to the desktop while registering the desktop's bearer token on phone.
+     */
+    fun approveDesktopClaim(request: DesktopClaimRequest): Result<DesktopClaimResult> {
+        val actorLabel = request.deviceName.ifBlank { request.osName.ifBlank { "Desktop Companion" } }
+        val pinVerdict = verifyAndCheckRateLimit(actorLabel, request.pin, "mcp/desktop-claim", request.remoteIp)
+        pinVerdict.onFailure { return Result.failure(it) }
+
+        val cleanDeviceId = request.deviceId.trim()
+        val cleanToken = request.desktopToken.trim()
+        if (cleanDeviceId.isBlank() || cleanToken.length < 16) {
+            appendAudit(actorLabel, "mcp/desktop-claim", false, "Rejected malformed desktop deviceId or bearer token")
+            return Result.failure(IllegalArgumentException("Desktop claim requires non-empty deviceId and bearer token"))
+        }
+
+        val normalizedUrl = resolveClaimCompanionUrl(request.companionUrl, request.remoteIp)
+            ?: return Result.failure(IllegalArgumentException("Valid companionUrl (http/https) is required"))
+
+        val listener = desktopClaimListener
+        if (listener != null) {
+            val registration = listener(request, normalizedUrl)
+            if (registration.isFailure) {
+                val msg = registration.exceptionOrNull()?.message ?: "Desktop registration blocked by device policy"
+                appendAudit(actorLabel, "mcp/desktop-claim", false, msg)
+                return Result.failure(registration.exceptionOrNull() ?: IllegalStateException(msg))
+            }
+        }
+
+        failedPinAttempts = 0
+        _activePin.value = null
+        val scopes = setOf("device_status", "perceive_screen", "memory_query", "file_list", "browser_read")
+        val clientId = "mcp-${UUID.randomUUID().toString().take(8)}"
+        val mobileToken = UUID.randomUUID().toString().replace("-", "")
+        preferences.secretStorage.setMcpSecret(clientId, mobileToken)
+        val client = McpPairedClient(
+            clientId = clientId,
+            clientName = "$actorLabel (${request.osName.ifBlank { "Desktop" }})",
+            pairedAtMs = System.currentTimeMillis(),
+            allowedScopes = scopes
+        )
+        val updated = _pairedClients.value + client
+        _pairedClients.value = updated
+        savePairedClients(updated)
+        appendAudit(client.clientName, "mcp/desktop-claim", true, "Desktop companion claimed phone PIN -> $normalizedUrl")
+        return Result.success(
+            DesktopClaimResult(
+                clientId = clientId,
+                mobileToken = mobileToken,
+                deviceId = cleanDeviceId,
+                resolvedCompanionUrl = normalizedUrl,
+                scopes = scopes
+            )
+        )
+    }
+
+    private fun resolveClaimCompanionUrl(rawUrl: String, remoteIp: String): String? {
+        val clean = rawUrl.trim().trimEnd('/')
+        if (clean.isBlank()) return null
+        val parsed = runCatching { java.net.URI(clean) }.getOrNull() ?: return null
+        val scheme = parsed.scheme?.lowercase() ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        val host = parsed.host?.trim().orEmpty()
+        val port = if (parsed.port > 0) parsed.port else McpServerHost.DEFAULT_PORT
+        val effectiveHost = if ((host == "0.0.0.0" || host == "127.0.0.1" || host.equals("localhost", true)) &&
+            remoteIp.isNotBlank() && remoteIp != "local" && remoteIp != "unknown" &&
+            !remoteIp.startsWith("127.") && remoteIp != "::1"
+        ) {
+            remoteIp
+        } else {
+            host.ifBlank { return null }
+        }
+        return "$scheme://$effectiveHost:$port"
+    }
+
+    private fun verifyAndCheckRateLimit(
+        clientName: String,
+        submittedPin: String,
+        auditMethod: String,
+        remoteIp: String
+    ): Result<Unit> {
+        if (!_isEnabled.value) {
+            return Result.failure(IllegalStateException("Enable MCP Hub before pairing a client"))
+        }
+        val now = System.currentTimeMillis()
+        synchronized(pairAttemptTimestamps) {
+            val stamps = pairAttemptTimestamps.getOrPut(remoteIp) { mutableListOf() }
+            stamps.removeAll { now - it > 60_000L }
+            if (stamps.size >= 8) {
+                appendAudit(clientName, auditMethod, false, "Pairing rate limit exceeded from $remoteIp")
+                return Result.failure(SecurityException("Too many pairing attempts; try again later"))
+            }
+            stamps.add(now)
+        }
+        val current = _activePin.value
+            ?: return Result.failure(IllegalStateException("No active pairing PIN; generate one first"))
+        if (now > current.expiresAtMs) {
+            _activePin.value = null
+            failedPinAttempts = 0
+            return Result.failure(IllegalStateException("Pairing PIN expired"))
+        }
+        if (!constantTimeEquals(current.pin, submittedPin.trim())) {
+            failedPinAttempts++
+            if (failedPinAttempts >= 5) {
+                _activePin.value = null
+                failedPinAttempts = 0
+                appendAudit(clientName, auditMethod, false, "Pairing PIN invalidated after 5 failed attempts")
+                return Result.failure(SecurityException("Too many failed PIN attempts; PIN invalidated"))
+            }
+            appendAudit(clientName, auditMethod, false, "Invalid pairing PIN rejected ($failedPinAttempts/5)")
+            return Result.failure(SecurityException("Invalid pairing PIN"))
+        }
+        return Result.success(Unit)
     }
 
     fun updateClientScopes(clientId: String, newScopes: Set<String>) {
@@ -167,11 +323,31 @@ class McpHubManager private constructor(
         }
     }
 
+    fun resolveClientIdByToken(authToken: String): String? {
+        val clean = authToken.trim()
+        if (clean.isBlank()) return null
+        if (clean.contains(':')) {
+            val maybeId = clean.substringBefore(':').trim()
+            val maybeToken = clean.substringAfter(':').trim()
+            val expected = preferences.secretStorage.getMcpSecret(maybeId)
+            if (!expected.isNullOrBlank() && constantTimeEquals(expected, maybeToken)) {
+                return maybeId
+            }
+        }
+        return _pairedClients.value.firstOrNull { client ->
+            val expected = preferences.secretStorage.getMcpSecret(client.clientId)
+            !expected.isNullOrBlank() && constantTimeEquals(expected, clean)
+        }?.clientId
+    }
+
     fun isClientAuthorized(clientId: String, authToken: String): Boolean {
         if (!_isEnabled.value) return false
-        val client = _pairedClients.value.find { it.clientId == clientId } ?: return false
+        val cleanToken = authToken.trim()
+        val effectiveToken = if (cleanToken.contains(':')) cleanToken.substringAfter(':').trim() else cleanToken
+        val resolvedId = clientId.takeIf { it.isNotBlank() } ?: resolveClientIdByToken(cleanToken) ?: return false
+        val client = _pairedClients.value.find { it.clientId == resolvedId } ?: return false
         val expected = preferences.secretStorage.getMcpSecret(client.clientId)
-        return !expected.isNullOrBlank() && expected == authToken
+        return !expected.isNullOrBlank() && constantTimeEquals(expected, effectiveToken)
     }
 
     /**
@@ -182,12 +358,17 @@ class McpHubManager private constructor(
         if (!_isEnabled.value) {
             return jsonRpcError(idPlaceholder, -32000, "HEADING MCP Hub is disabled")
         }
-        val client = _pairedClients.value.find { it.clientId == clientId }
-        val expectedToken = preferences.secretStorage.getMcpSecret(clientId)
-        if (client == null || expectedToken.isNullOrBlank() || expectedToken != authToken) {
-            appendAudit(clientId, "mcp/auth", false, "Unauthorized or revoked client token blocked")
+        val cleanToken = authToken.trim()
+        val effectiveToken = if (cleanToken.contains(':')) cleanToken.substringAfter(':').trim() else cleanToken
+        val resolvedClientId = clientId.takeIf { it.isNotBlank() } ?: resolveClientIdByToken(cleanToken).orEmpty()
+        val client = _pairedClients.value.find { it.clientId == resolvedClientId }
+        val expectedToken = if (resolvedClientId.isNotBlank()) preferences.secretStorage.getMcpSecret(resolvedClientId) else null
+        if (client == null || expectedToken.isNullOrBlank() || !constantTimeEquals(expectedToken, effectiveToken)) {
+            appendAudit(resolvedClientId.ifBlank { "unknown" }, "mcp/auth", false, "Unauthorized or revoked client token blocked")
             return jsonRpcError(idPlaceholder, -32001, "Unauthorized or revoked MCP client")
         }
+
+        touchClientLastSeen(client.clientId)
 
         val now = System.currentTimeMillis()
         synchronized(clientCallTimestamps) {
@@ -415,6 +596,120 @@ class McpHubManager private constructor(
         }
     }
 
+    fun buildPairingBundle(useLoopbackForAdb: Boolean = false): JSONObject {
+        val port = serverPort.value.takeIf { it > 0 } ?: McpServerHost.DEFAULT_PORT
+        val lanIp = getLocalLanIp()
+        val host = if (useLoopbackForAdb || _bindAddress.value == "127.0.0.1" || lanIp.startsWith("127.") || lanIp == "Unavailable") {
+            "127.0.0.1"
+        } else {
+            lanIp
+        }
+        val baseUrl = "http://$host:$port"
+        val pin = activePin.value?.pin.orEmpty()
+        val pairingUri = if (pin.isNotBlank()) {
+            "heading-pair://v1?url=$baseUrl&pin=$pin&type=phone-mcp"
+        } else {
+            "heading-pair://v1?url=$baseUrl&type=phone-mcp"
+        }
+        val cliPairCommand = if (pin.isNotBlank()) {
+            "node desktop-mcp/dist/cli.js --pair-phone $baseUrl --pin $pin --name \"Desktop AI\""
+        } else {
+            "node desktop-mcp/dist/cli.js --pair-phone $baseUrl --pin <6_DIGIT_PIN> --name \"Desktop AI\""
+        }
+        val adbCommand = if (pin.isNotBlank()) {
+            "adb forward tcp:$port tcp:$port && node desktop-mcp/dist/cli.js --pair-phone http://127.0.0.1:$port --pin $pin --name \"Desktop USB\""
+        } else {
+            "adb forward tcp:$port tcp:$port && node desktop-mcp/dist/cli.js --bridge-phone"
+        }
+
+        return JSONObject().apply {
+            put("baseUrl", baseUrl)
+            put("endpointUrl", "$baseUrl/mcp")
+            put("sseUrl", "$baseUrl/sse")
+            put("pairUrl", "$baseUrl/pair")
+            put("pairingUri", pairingUri)
+            put("cliPairCommand", cliPairCommand)
+            put("adbCommand", adbCommand)
+            put("clientConfigSnippet", buildClientConfigSnippet(baseUrl))
+        }
+    }
+
+    fun buildClientConfigSnippet(baseUrl: String? = null): String {
+        val resolvedBase = baseUrl ?: buildString {
+            val port = serverPort.value.takeIf { it > 0 } ?: McpServerHost.DEFAULT_PORT
+            val lanIp = getLocalLanIp()
+            val host = if (_bindAddress.value == "127.0.0.1" || lanIp.startsWith("127.") || lanIp == "Unavailable") "127.0.0.1" else lanIp
+            append("http://$host:$port")
+        }
+        val activeClientId = _pairedClients.value.lastOrNull()?.clientId ?: "<CLIENT_ID_FROM_PAIR>"
+        val root = JSONObject().put(
+            "mcpServers",
+            JSONObject().put(
+                "heading-android",
+                JSONObject()
+                    .put("command", "node")
+                    .put("args", JSONArray(listOf("desktop-mcp/dist/cli.js", "--bridge-phone")))
+                    .put(
+                        "env",
+                        JSONObject()
+                            .put("HEADING_PHONE_URL", resolvedBase)
+                            .put("HEADING_CLIENT_ID", activeClientId)
+                            .put("HEADING_PHONE_TOKEN", "<TOKEN_FROM_PAIR_COMMAND>")
+                    )
+            )
+        )
+        return root.toString(2)
+    }
+
+    fun buildMcpRemoteConfigSnippet(baseUrl: String? = null): String {
+        val resolvedBase = baseUrl ?: buildString {
+            val port = serverPort.value.takeIf { it > 0 } ?: McpServerHost.DEFAULT_PORT
+            val lanIp = getLocalLanIp()
+            val host = if (_bindAddress.value == "127.0.0.1" || lanIp.startsWith("127.") || lanIp == "Unavailable") "127.0.0.1" else lanIp
+            append("http://$host:$port")
+        }
+        val root = JSONObject().put(
+            "mcpServers",
+            JSONObject().put(
+                "heading-android",
+                JSONObject()
+                    .put("command", "npx")
+                    .put(
+                        "args",
+                        JSONArray(
+                            listOf(
+                                "-y",
+                                "mcp-remote",
+                                "$resolvedBase/mcp",
+                                "--header",
+                                "Authorization: Bearer <TOKEN_FROM_PAIR_COMMAND>",
+                                "--allow-http"
+                            )
+                        )
+                    )
+            )
+        )
+        return root.toString(2)
+    }
+
+    fun buildClaudeCodeCommand(baseUrl: String? = null): String {
+        val resolvedBase = baseUrl ?: buildString {
+            val port = serverPort.value.takeIf { it > 0 } ?: McpServerHost.DEFAULT_PORT
+            val lanIp = getLocalLanIp()
+            val host = if (_bindAddress.value == "127.0.0.1" || lanIp.startsWith("127.") || lanIp == "Unavailable") "127.0.0.1" else lanIp
+            append("http://$host:$port")
+        }
+        return "claude mcp add heading-android -- npx -y mcp-remote $resolvedBase/mcp --header \"Authorization: Bearer <TOKEN_FROM_PAIR_COMMAND>\" --allow-http"
+    }
+
+    private fun touchClientLastSeen(clientId: String) {
+        val now = System.currentTimeMillis()
+        val updated = _pairedClients.value.map {
+            if (it.clientId == clientId) it.copy(lastSeenMs = now) else it
+        }
+        _pairedClients.value = updated
+    }
+
     private fun appendAudit(clientName: String, method: String, allowed: Boolean, summary: String) {
         val entry = McpAuditEntry(System.currentTimeMillis(), clientName, method, allowed, summary)
         _auditLog.value = (listOf(entry) + _auditLog.value).take(50)
@@ -427,6 +722,7 @@ class McpHubManager private constructor(
                 put("clientId", c.clientId)
                 put("clientName", c.clientName)
                 put("pairedAtMs", c.pairedAtMs)
+                put("lastSeenMs", c.lastSeenMs)
                 put("scopes", JSONArray(c.allowedScopes.toList()))
             })
         }
@@ -453,7 +749,8 @@ class McpHubManager private constructor(
                             clientId = id,
                             clientName = obj.optString("clientName", "LAN Client"),
                             pairedAtMs = obj.optLong("pairedAtMs", 0L),
-                            allowedScopes = scopes
+                            allowedScopes = scopes,
+                            lastSeenMs = obj.optLong("lastSeenMs", 0L)
                         )
                     )
                 }

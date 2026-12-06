@@ -51,10 +51,38 @@ private val ORB_NODE_ANGLES = doubleArrayOf(12.0, 48.0, 84.0, 126.0, 162.0, 198.
 private val ORB_NODE_RADII = floatArrayOf(0.66f, 0.42f, 0.72f, 0.50f, 0.74f, 0.36f, 0.64f, 0.46f, 0.70f, 0.54f, 0.22f, 0.24f)
 private val CARDINAL_DEGREES = floatArrayOf(0f, 90f, 180f, 270f)
 
+enum class HeadingOrbState(val label: String) {
+    IDLE("IDLE"),
+    LISTENING("LISTENING"),
+    THINKING("THINKING"),
+    SPEAKING("SPEAKING"),
+    OFFLINE("OFFLINE"),
+    SCREEN_SHARING("SCREEN SHARING"),
+    TOOL_EXECUTION("TOOL EXECUTION"),
+    ERROR("ERROR")
+}
+
+fun resolveOrbState(
+    conversationState: ConversationState,
+    isOnline: Boolean,
+    hasError: Boolean,
+    isScreenSharing: Boolean,
+    isToolExecuting: Boolean
+): HeadingOrbState = when {
+    hasError -> HeadingOrbState.ERROR
+    isScreenSharing -> HeadingOrbState.SCREEN_SHARING
+    isToolExecuting -> HeadingOrbState.TOOL_EXECUTION
+    conversationState == ConversationState.LISTENING -> HeadingOrbState.LISTENING
+    conversationState == ConversationState.THINKING -> HeadingOrbState.THINKING
+    conversationState == ConversationState.SPEAKING -> HeadingOrbState.SPEAKING
+    !isOnline -> HeadingOrbState.OFFLINE
+    else -> HeadingOrbState.IDLE
+}
+
 /**
  * Master Reference Image 2 Centerpiece: Electric Neural Constellation Plasma Sphere
  * surrounded by multi-layer HUD arc-reactor telemetry rings & cardinal specular flares.
- * Automatically scales detail and animation cadence for LOW / NORMAL / HIGH hardware tiers.
+ * Reacts strictly to real Assistant Core state (all 8 blueprint states) and hardware tier.
  */
 @Composable
 fun HeadingOrb(
@@ -62,6 +90,8 @@ fun HeadingOrb(
     audioLevel: Float,
     isOnline: Boolean,
     hasError: Boolean = false,
+    isScreenSharing: Boolean = false,
+    isToolExecuting: Boolean = false,
     reducedMotion: Boolean = false,
     size: Dp = 224.dp,
     onClick: (() -> Unit)? = null,
@@ -69,18 +99,29 @@ fun HeadingOrb(
 ) {
     val perf = LocalHeadingPerformanceProfile.current
     val orbStyle = LocalHeadingUiStyle.current.orbStyle
+    val orbState = resolveOrbState(
+        conversationState = conversationState,
+        isOnline = isOnline,
+        hasError = hasError,
+        isScreenSharing = isScreenSharing,
+        isToolExecuting = isToolExecuting
+    )
     val staticMode = reducedMotion || !perf.enableContinuousRotation
     val infiniteTransition = rememberInfiniteTransition(label = "HeadingOrbMotion")
     val outerAngle by if (staticMode) {
         remember { mutableFloatStateOf(0f) }
     } else {
-        val duration = when {
-            hasError -> 3400
-            conversationState == ConversationState.THINKING -> 4800
-            conversationState == ConversationState.SPEAKING -> 6800
-            conversationState == ConversationState.LISTENING -> 9000
-            else -> 18000
+        val baseDuration = when (orbState) {
+            HeadingOrbState.ERROR -> 3400
+            HeadingOrbState.TOOL_EXECUTION -> 3800
+            HeadingOrbState.THINKING -> 4800
+            HeadingOrbState.SCREEN_SHARING -> 5600
+            HeadingOrbState.SPEAKING -> 6800
+            HeadingOrbState.LISTENING -> 9000
+            HeadingOrbState.OFFLINE -> 22000
+            HeadingOrbState.IDLE -> 18000
         }
+        val duration = (baseDuration / perf.orbSpeedMultiplier.coerceIn(0.6f, 1.8f)).toInt().coerceAtLeast(1800)
         infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
@@ -104,13 +145,15 @@ fun HeadingOrb(
     }
 
     val clampedLevel = audioLevel.coerceIn(0f, 1f)
-    val accentColor = when {
-        hasError -> HeadingColors.NeonRed
-        !isOnline && conversationState == ConversationState.IDLE -> HeadingColors.CyanCore.copy(alpha = 0.78f)
-        conversationState == ConversationState.SPEAKING -> HeadingColors.CyanBright
-        conversationState == ConversationState.LISTENING -> HeadingColors.NeonGreen
-        conversationState == ConversationState.THINKING -> HeadingColors.TelemetryGold
-        else -> HeadingColors.CyanGlow
+    val accentColor = when (orbState) {
+        HeadingOrbState.ERROR -> HeadingColors.NeonRed
+        HeadingOrbState.OFFLINE -> HeadingColors.CyanCore.copy(alpha = 0.65f)
+        HeadingOrbState.SPEAKING -> HeadingColors.CyanBright
+        HeadingOrbState.LISTENING -> HeadingColors.NeonGreen
+        HeadingOrbState.THINKING -> HeadingColors.TelemetryGold
+        HeadingOrbState.SCREEN_SHARING -> HeadingColors.CyanBright
+        HeadingOrbState.TOOL_EXECUTION -> HeadingColors.TelemetryGold
+        HeadingOrbState.IDLE -> HeadingColors.CyanGlow
     }
 
     val clickableModifier = if (onClick != null) {
@@ -133,18 +176,14 @@ fun HeadingOrb(
             .then(clickableModifier)
             .testTag("heading_orb")
             .semantics {
-                contentDescription = when {
-                    hasError -> "HEADING Neural Core status: ERROR"
-                    !isOnline && conversationState == ConversationState.IDLE -> "HEADING Neural Core status: OFFLINE"
-                    else -> "HEADING Neural Core status: ${conversationState.displayName}"
-                }
+                contentDescription = "HEADING Neural Core status: ${orbState.label}"
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val maxRadius = this.size.minDimension / 2f
             val levelBoost = if (staticMode) 0f else clampedLevel * (maxRadius * 0.06f)
-            val showOfflineRing = !isOnline && conversationState == ConversationState.IDLE && !hasError
+            val showOfflineRing = orbState == HeadingOrbState.OFFLINE
 
             if (orbStyle != HeadingOrbStyle.NEURAL_PLASMA) {
                 drawAlternateOrbStyle(
@@ -156,7 +195,13 @@ fun HeadingOrb(
                     perf = perf,
                     dashEffect = dashEffect
                 )
-                drawOrbStatusOverlay(isOffline = showOfflineRing, hasError = hasError)
+                drawOrbStatusOverlay(
+                    isOffline = showOfflineRing,
+                    hasError = orbState == HeadingOrbState.ERROR,
+                    isScreenSharing = orbState == HeadingOrbState.SCREEN_SHARING,
+                    isToolExecuting = orbState == HeadingOrbState.TOOL_EXECUTION,
+                    sweepAngle = outerAngle
+                )
                 return@Canvas
             }
 
@@ -322,7 +367,13 @@ fun HeadingOrb(
 
             // Crisp plasma sphere rim glow
             drawCircle(color = HeadingColors.CyanBright.copy(alpha = 0.92f), radius = coreRadius, center = center, style = Stroke(width = 2.4.dp.toPx()))
-            drawOrbStatusOverlay(isOffline = showOfflineRing, hasError = hasError)
+            drawOrbStatusOverlay(
+                isOffline = showOfflineRing,
+                hasError = orbState == HeadingOrbState.ERROR,
+                isScreenSharing = orbState == HeadingOrbState.SCREEN_SHARING,
+                isToolExecuting = orbState == HeadingOrbState.TOOL_EXECUTION,
+                sweepAngle = outerAngle
+            )
         }
     }
 }

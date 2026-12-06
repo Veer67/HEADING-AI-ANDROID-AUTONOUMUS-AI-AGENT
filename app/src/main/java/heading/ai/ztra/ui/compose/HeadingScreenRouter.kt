@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 internal fun HeadingScreenRouter(
     currentScreen: HeadingScreen,
     onNavigate: (HeadingScreen) -> Unit,
+    onOpenDrawer: () -> Unit = {},
     providerFocusId: String?,
     onFocusProvider: (String?) -> Unit,
     chatDraft: String,
@@ -60,7 +61,7 @@ internal fun HeadingScreenRouter(
     configuredProviderCount: Int,
     reducedMotion: Boolean,
     networkMode: NetworkMode,
-    uiStyle: HeadingUiStyle = HeadingUiStyle.CYBER_JARVIS_HUD,
+    uiStyle: HeadingUiStyle = HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL,
     onChangeUiStyle: (HeadingUiStyle) -> Unit = {},
     onOpenStyleSelector: () -> Unit = {},
     activeTaskState: TaskExecutionStore.State?,
@@ -188,7 +189,7 @@ internal fun HeadingScreenRouter(
             activeProviderLabel = activeProviderLabel,
             reducedMotion = reducedMotion,
             hasActiveTask = activeTaskState?.isActive == true,
-            onOpenMenu = { onNavigate(HeadingScreen.HUB) },
+            onOpenMenu = onOpenDrawer,
             onOpenVoiceOverlay = onOpenVoiceOverlay,
             onOpenVoiceAssistant = { onNavigate(HeadingScreen.VOICE_ASSISTANT) },
             onOpenQuickTools = onOpenQuickTools,
@@ -242,14 +243,21 @@ internal fun HeadingScreenRouter(
             onOpenScreenAwareness = { onNavigate(HeadingScreen.SCREEN_AWARENESS) },
             onOpenVoiceOverlay = { onNavigate(HeadingScreen.VOICE_ASSISTANT) },
             onOpenLanding = { onNavigate(HeadingScreen.CHAT_LANDING) },
-            extensions = extensions
+            memories = memories,
+            onAddMemory = onAddMemory,
+            onDeleteMemory = onDeleteMemory,
+            onOpenMemoryCenter = { onNavigate(HeadingScreen.MEMORY) },
+            extensions = extensions.copy(
+                onOpenToolsHub = { onNavigate(HeadingScreen.TOOLS_HUB) },
+                onOpenDesktopControl = { onNavigate(HeadingScreen.UBUNTU_CONTROL) }
+            )
         )
 
         HeadingScreen.HUB -> HeadingHubScreen(
             isOnline = isOnline && networkMode != NetworkMode.OFFLINE_ONLY,
             voskReady = voskReady,
             reducedMotion = reducedMotion,
-            onOpenMenu = { onNavigate(HeadingScreen.SETTINGS) },
+            onOpenMenu = onOpenDrawer,
             onOpenVoiceOverlay = onOpenVoiceOverlay,
             onNavigate = onNavigate,
             onBack = { onNavigate(HeadingScreen.HOME) },

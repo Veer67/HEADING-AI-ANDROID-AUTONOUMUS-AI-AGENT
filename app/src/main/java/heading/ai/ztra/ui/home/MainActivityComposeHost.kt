@@ -17,13 +17,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import heading.ai.ztra.HeadingApp
 import heading.ai.ztra.audio.VoskModelManager
+import heading.ai.ztra.automation.accessibility.AccessibilityCommandBridge
 import heading.ai.ztra.automation.skills.SkillExecutionReport
 import heading.ai.ztra.automation.skills.SkillValidationResult
 import heading.ai.ztra.automation.tools.HeadingToolRegistry
 import heading.ai.ztra.background.HeadingConversationService
+import heading.ai.ztra.data.memory.BrowserBookmarkEntity
+import heading.ai.ztra.data.memory.BrowserHistoryEntity
+import heading.ai.ztra.data.preferences.MotionIntensity
 import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.device.HardwareMetrics
+import heading.ai.ztra.mcp.DiscoveredDesktopHost
+import heading.ai.ztra.mcp.LanDesktopDiscovery
 import heading.ai.ztra.mcp.PairedDesktopDevice
+import heading.ai.ztra.network.image.CloudflareImageClient
 import heading.ai.ztra.network.provider.ProviderHealth
 import heading.ai.ztra.network.provider.ProviderRouter
 import heading.ai.ztra.network.provider.ProviderUsageSnapshot
@@ -214,7 +221,7 @@ internal fun HeadingComposeContent(activity: MainActivity) {
         onPickDocument = {
             activity.documentPickerLauncher.launch(arrayOf("application/pdf", "text/*", "*/*"))
         },
-        onClearAttachment = { activity.pendingAttachmentLabel = null },
+        onClearAttachment = { activity.clearPendingAttachment() },
         onSelectProvider = { providerId, modelId ->
             ProviderRouter.instance.setActiveProvider(providerId, modelId, prefs)
             Toast.makeText(activity, "Active Engine: $providerId ($modelId)", Toast.LENGTH_SHORT).show()
@@ -230,7 +237,7 @@ internal fun HeadingComposeContent(activity: MainActivity) {
             Toast.makeText(activity, "Cleared $providerId API key", Toast.LENGTH_SHORT).show()
         },
         onTestProvider = { providerId ->
-            ProviderRouter.instance.testConnection(providerId, prefs.getProviderApiKey(providerId))
+            ProviderRouter.instance.testConnection(providerId, prefs.getProviderApiKey(providerId), prefs.networkMode)
         },
         onSaveVoiceProfile = { name, voice, language, personality ->
             prefs.userName = name
@@ -269,12 +276,22 @@ internal fun HeadingComposeContent(activity: MainActivity) {
         onOpenAccessibilitySettings = { PermissionHelper.openAccessibilitySettings(activity) },
         onMeasurePing = { activity.telemetryManager.measurePingLatency() },
         onToggleMcpEnabled = { enabled -> activity.mcpHub.setEnabled(enabled) },
-        onGenerateMcpPin = { activity.mcpHub.generatePairingPin() },
+        onGenerateMcpPin = {
+            if (!activity.mcpHub.isServerRunning.value) {
+                activity.mcpHub.enableAndStartServer()
+            }
+            activity.mcpHub.generatePairingPin()
+            activity.bumpRefreshTick()
+        },
         onRevokeMcpClient = { clientId -> activity.mcpHub.revokeClient(clientId) },
         onToggleReducedMotion = { enabled ->
-            prefs.reducedMotion = enabled
-            reducedMotion = enabled
-            activity.lifecycleScope.launch { activity.headingDataStore.saveReducedMotion(enabled) }
+            prefs.motionIntensity = if (enabled) MotionIntensity.LOW else MotionIntensity.BALANCED
+            reducedMotion = prefs.reducedMotion
+            activity.lifecycleScope.launch {
+                activity.headingDataStore.saveReducedMotion(enabled)
+                activity.headingDataStore.saveMotionIntensity(prefs.motionIntensity)
+            }
+            activity.bumpRefreshTick()
         },
         onChangeNetworkMode = { mode ->
             prefs.networkMode = mode
@@ -368,6 +385,7 @@ internal fun HeadingComposeContent(activity: MainActivity) {
         onSignalUbuntuProcess = { proc, signal -> app.ubuntuAgentManager.requestManageProcess(proc, signal) },
         onApproveUbuntuAction = { app.ubuntuAgentManager.approvePendingAction() },
         onDenyUbuntuAction = { app.ubuntuAgentManager.denyPendingAction() },
+        showSplash = true,
         extensions = extensions
     )
 }
@@ -385,29 +403,62 @@ internal fun rememberMainAppExtensions(
     val activeSessionId by app.chatRepository.activeSessionId.collectAsStateWithLifecycle()
     val disabledProviders by ProviderRouter.instance.disabledProviderIds.collectAsStateWithLifecycle()
     val usageSnapshots by ProviderRouter.instance.usageSnapshots.collectAsStateWithLifecycle()
+    val proxyConfig by ProviderRouter.instance.proxyConfig.collectAsStateWithLifecycle()
     val mcpServerRunning by activity.mcpHub.isServerRunning.collectAsStateWithLifecycle()
     val mcpServerPort by activity.mcpHub.serverPort.collectAsStateWithLifecycle()
+    val mcpActivePin by activity.mcpHub.activePin.collectAsStateWithLifecycle()
     val agentSnapshot by app.agentOrchestrator.state.collectAsStateWithLifecycle()
     val pendingConfirmation by app.userConfirmationManager.pendingConfirmation.collectAsStateWithLifecycle()
     val recentTaskReports by app.taskReportGenerator.recentReports.collectAsStateWithLifecycle()
-    val isTtsSpeaking by app.voiceEngineCoordinator.androidTtsProvider.isSpeaking.collectAsStateWithLifecycle()
+    val isTtsSpeaking by app.voiceEngineCoordinator.isSpeaking.collectAsStateWithLifecycle()
+    val elQuotaSummary by app.voiceEngineCoordinator.elevenLabsQuotaSummary.collectAsStateWithLifecycle()
+    val elSubscription by app.voiceEngineCoordinator.elevenLabsSubscription.collectAsStateWithLifecycle()
+    val elLastCharsCharged by app.voiceEngineCoordinator.lastElevenLabsCharsCharged.collectAsStateWithLifecycle()
+    val elAccountVoices by app.voiceEngineCoordinator.elevenLabsVoices.collectAsStateWithLifecycle()
+    val pointerState by app.pointerOverlayController.state.collectAsStateWithLifecycle()
+    val bridgeStatus by AccessibilityCommandBridge.status.collectAsStateWithLifecycle()
+    val bgTasks by app.backgroundTaskManager.tasks.collectAsStateWithLifecycle()
+    val localModels by app.localModelManager.modelsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val localDownloadEvent by app.localModelManager.downloadEvent.collectAsStateWithLifecycle()
+    val loadedLocalState by app.liteRtLmProvider.loadedState.collectAsStateWithLifecycle()
+    val browserBookmarks by app.memoryDatabase.browserBookmarkDao().getAllFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    val browserHistory by app.memoryDatabase.browserHistoryDao().getRecentFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    val termuxStatus by app.termuxBridgeManager.status.collectAsStateWithLifecycle()
+    val capabilityProfile = remember(refreshTick) { app.deviceCapabilityManager.inspect() }
+    var cfNeuronsToday by remember { mutableStateOf(0L) }
+    LaunchedEffect(refreshTick) {
+        cfNeuronsToday = app.cloudflareImageClient.getNeuronsUsedLast24Hours()
+    }
 
     var ttsRate by remember(refreshTick) { mutableStateOf(prefs.ttsSpeechRate) }
     var ttsPitch by remember(refreshTick) { mutableStateOf(prefs.ttsPitch) }
     var preferredSttProvider by remember(refreshTick) { mutableStateOf(prefs.preferredSttProvider) }
     var preferredTtsProvider by remember(refreshTick) { mutableStateOf(prefs.preferredTtsProvider) }
+    var elevenLabsModelId by remember(refreshTick) { mutableStateOf(prefs.elevenLabsModelId) }
+    var elevenLabsVoiceId by remember(refreshTick) { mutableStateOf(prefs.elevenLabsVoiceId) }
     var wakeWordEnabled by remember(refreshTick) { mutableStateOf(prefs.wakeWordEnabled) }
     var memoryRetentionDays by remember(refreshTick) { mutableStateOf(prefs.memoryRetentionDays) }
     var autoPlayTts by remember(refreshTick) { mutableStateOf(prefs.autoPlayTtsResponses) }
+    var cursorEnabled by remember(refreshTick) { mutableStateOf(prefs.automationCursorEnabled) }
+    var cursorUseA11yOverlay by remember(refreshTick) { mutableStateOf(prefs.cursorUseAccessibilityOverlay) }
+    var a11yExplained by remember(refreshTick) { mutableStateOf(prefs.accessibilityConsentExplained) }
+    var shareRequireConfirm by remember(refreshTick) { mutableStateOf(prefs.shareRequireConfirmation) }
+    var shareAllowMulti by remember(refreshTick) { mutableStateOf(prefs.shareAllowMultipleFiles) }
+    var motionIntensity by remember(refreshTick) { mutableStateOf(prefs.motionIntensity) }
+    var useLegacyWebView by remember(refreshTick) { mutableStateOf(!prefs.useComposeUi) }
     var activeSpeakingTurnId by remember { mutableStateOf<String?>(null) }
+    var discoveredDesktopHosts by remember { mutableStateOf<List<DiscoveredDesktopHost>>(emptyList()) }
+    var isScanningLanDesktops by remember { mutableStateOf(false) }
 
     val taskHistoryList = remember(refreshTick) { activity.taskStore.getTaskHistory() }
+    val hwCapabilities = remember(refreshTick) { app.hardwareCapabilityRegistry.inspectCapabilities() }
+    val overlayGranted = remember(refreshTick) { PermissionHelper.hasOverlayPermission(activity) }
 
     LaunchedEffect(isTtsSpeaking) {
         if (!isTtsSpeaking) activeSpeakingTurnId = null
     }
 
-    return HeadingAppExtensions(
+    val baseExtensions = HeadingAppExtensions(
         chatSessions = chatSessions,
         activeChatSessionId = activeSessionId,
         onNewConversation = {
@@ -505,6 +556,52 @@ internal fun rememberMainAppExtensions(
         onCancelAgent = { app.agentOrchestrator.cancel() },
         mcpServerRunning = mcpServerRunning,
         mcpServerPort = mcpServerPort,
+        mcpLanIp = activity.mcpHub.getLocalLanIp(),
+        mcpActivePin = mcpActivePin,
+        discoveredDesktopHosts = discoveredDesktopHosts,
+        isScanningLanDesktops = isScanningLanDesktops,
+        onScanLanDesktops = {
+            if (prefs.networkMode == NetworkMode.OFFLINE_ONLY) {
+                Toast.makeText(activity, "Offline-Only Mode blocks LAN scanning. Switch to Online or LAN mode.", Toast.LENGTH_SHORT).show()
+            } else if (!isScanningLanDesktops) {
+                isScanningLanDesktops = true
+                activity.lifecycleScope.launch {
+                    val found = withContext(Dispatchers.IO) {
+                        LanDesktopDiscovery.discoverLocalHosts(activity, prefs.networkMode)
+                    }
+                    discoveredDesktopHosts = found
+                    isScanningLanDesktops = false
+                    Toast.makeText(
+                        activity,
+                        if (found.isEmpty()) "No HEADING Desktop hosts found on Wi-Fi LAN" else "Found ${found.size} HEADING Desktop host(s)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        },
+        onPairDesktopPayload = { rawPayload ->
+            val parsed = LanDesktopDiscovery.parsePairingPayload(rawPayload)
+            if (parsed == null) {
+                Toast.makeText(activity, "Invalid pairing URI/JSON. Use heading-pair://v1?url=...&pin=...", Toast.LENGTH_SHORT).show()
+                false
+            } else if (parsed.pin.length == 6) {
+                activity.pairUbuntuHostAsync(parsed.url, parsed.pin)
+                true
+            } else {
+                Toast.makeText(activity, "Loaded URL ${parsed.url}. Enter its 6-digit PIN to pair.", Toast.LENGTH_SHORT).show()
+                false
+            }
+        },
+        mcpRemoteConfigSnippet = activity.mcpHub.buildMcpRemoteConfigSnippet(),
+        mcpClaudeCodeCommand = activity.mcpHub.buildClaudeCodeCommand(),
+        onGenerateMobilePairPin = {
+            if (!activity.mcpHub.isServerRunning.value) {
+                activity.mcpHub.enableAndStartServer()
+            }
+            val pin = activity.mcpHub.generatePairingPin()
+            activity.bumpRefreshTick()
+            Toast.makeText(activity, "Phone PIN ${pin.pin} ready for Windows/Ubuntu app", Toast.LENGTH_SHORT).show()
+        },
         onStartMcpServer = {
             activity.mcpHub.setEnabled(true)
             activity.mcpHub.startServer()
@@ -539,8 +636,12 @@ internal fun rememberMainAppExtensions(
         isTtsSpeaking = isTtsSpeaking,
         activeSpeakingTurnId = activeSpeakingTurnId,
         onTestVoice = { sampleText, onResult ->
-            val ok = app.voiceEngineCoordinator.speakLocal(sampleText)
-            if (ok) onResult(true, "Playing voice sample via Android TTS.")
+            var lastStatus = ""
+            val ok = app.voiceEngineCoordinator.speakResponse(
+                text = sampleText,
+                onStatus = { status -> lastStatus = status }
+            )
+            if (ok) onResult(true, lastStatus.ifBlank { "Playing voice sample." })
             else onResult(false, "TTS engine is still initializing or unavailable on this device.")
         },
         onPlayChatTurnTts = { turnId, text ->
@@ -549,9 +650,12 @@ internal fun rememberMainAppExtensions(
                 activeSpeakingTurnId = null
             } else {
                 activeSpeakingTurnId = turnId
-                val ok = app.voiceEngineCoordinator.speakLocal(text) {
-                    activity.runOnUiThread { if (activeSpeakingTurnId == turnId) activeSpeakingTurnId = null }
-                }
+                val ok = app.voiceEngineCoordinator.speakResponse(
+                    text = text,
+                    onCompleted = {
+                        activity.runOnUiThread { if (activeSpeakingTurnId == turnId) activeSpeakingTurnId = null }
+                    }
+                )
                 if (!ok) {
                     activeSpeakingTurnId = null
                     Toast.makeText(activity, "TTS engine unavailable on this device", Toast.LENGTH_SHORT).show()
@@ -561,8 +665,332 @@ internal fun rememberMainAppExtensions(
         onStopTtsPlayback = {
             app.voiceEngineCoordinator.interruptAllPlayback()
             activeSpeakingTurnId = null
+        },
+        cursorEnabled = cursorEnabled,
+        cursorUseAccessibilityOverlay = cursorUseA11yOverlay,
+        overlayPermissionGranted = overlayGranted,
+        cursorPositionLabel = pointerState.lastActionNote.ifBlank { "Pointer at (${pointerState.x.toInt()}, ${pointerState.y.toInt()})" },
+        onToggleCursorEnabled = { enabled ->
+            prefs.automationCursorEnabled = enabled
+            cursorEnabled = enabled
+            app.pointerOverlayController.setCursorEnabled(enabled)
+            activity.bumpRefreshTick()
+        },
+        onToggleCursorOverlayMode = { useA11y ->
+            prefs.cursorUseAccessibilityOverlay = useA11y
+            cursorUseA11yOverlay = useA11y
+            activity.bumpRefreshTick()
+        },
+        onRequestOverlayPermission = {
+            PermissionHelper.requestOverlayPermission(activity)
+        },
+        onCenterTestCursor = {
+            if (!cursorEnabled) {
+                prefs.automationCursorEnabled = true
+                cursorEnabled = true
+                app.pointerOverlayController.setCursorEnabled(true)
+            }
+            val dm = activity.resources.displayMetrics
+            app.pointerOverlayController.showPointer(dm.widthPixels * 0.5f, dm.heightPixels * 0.45f, "CURSOR")
+            activity.bumpRefreshTick()
+        },
+        onHideCursor = {
+            app.pointerOverlayController.hidePointer()
+        },
+        accessibilityBridgeStatus = bridgeStatus,
+        accessibilityConsentExplained = a11yExplained,
+        onMarkAccessibilityExplained = {
+            prefs.accessibilityConsentExplained = true
+            a11yExplained = true
+            activity.bumpRefreshTick()
+        },
+        backgroundTasks = bgTasks,
+        onQueueBackgroundTask = { title, taskType, delaySeconds, timed ->
+            val created = if (timed && delaySeconds > 0L) {
+                app.backgroundTaskManager.scheduleTimedTask(
+                    title = title,
+                    taskType = taskType,
+                    triggerDelayMs = delaySeconds * 1000L
+                )
+            } else {
+                app.backgroundTaskManager.enqueueWorkManagerTask(
+                    title = title,
+                    taskType = taskType,
+                    delaySeconds = delaySeconds
+                )
+            }
+            Toast.makeText(activity, "${created.scheduler}: ${created.summary}", Toast.LENGTH_SHORT).show()
+        },
+        onCancelBackgroundTask = { taskId ->
+            app.backgroundTaskManager.cancelBackgroundTask(taskId)
+            Toast.makeText(activity, "Cancelled background task $taskId", Toast.LENGTH_SHORT).show()
+        },
+        onClearCompletedBackgroundTasks = {
+            val removed = app.backgroundTaskManager.clearCompletedOrCancelled()
+            Toast.makeText(activity, "Cleared $removed completed/cancelled tasks", Toast.LENGTH_SHORT).show()
+        },
+        shareRequireConfirmation = shareRequireConfirm,
+        shareAllowMultipleFiles = shareAllowMulti,
+        shareProviderAuthority = app.fileShareManager.getFileProviderAuthority(),
+        onToggleShareRequireConfirmation = { enabled ->
+            prefs.shareRequireConfirmation = enabled
+            shareRequireConfirm = enabled
+            activity.bumpRefreshTick()
+        },
+        onToggleShareAllowMultiple = { enabled ->
+            prefs.shareAllowMultipleFiles = enabled
+            shareAllowMulti = enabled
+            activity.bumpRefreshTick()
+        },
+        onShareSampleExport = {
+            val res = app.fileShareManager.launchShareSheet(
+                generatedFileName = "heading_ai_session_summary.txt",
+                generatedContent = buildMainRedactedDiagnostics(
+                    activeProviderId = ProviderRouter.instance.activeProviderId.value,
+                    activeModelId = ProviderRouter.instance.activeModelId.value,
+                    hardwareMetrics = activity.telemetryManager.getHardwareMetrics(),
+                    memoryCount = 0,
+                    mcpEnabled = activity.mcpHub.isEnabled.value,
+                    mcpClientCount = activity.mcpHub.pairedClients.value.size,
+                    mcpServerRunning = activity.mcpHub.isServerRunning.value,
+                    mcpServerPort = activity.mcpHub.serverPort.value,
+                    agentStatusLabel = app.agentOrchestrator.state.value.status.label,
+                    verifiedReportCount = app.taskReportGenerator.recentReports.value.size,
+                    voskReady = VoskModelManager.isModelReady.value,
+                    ubuntuLabel = app.ubuntuAgentManager.connectionState.value.status.label,
+                    ubuntuAuditCount = app.ubuntuAgentManager.auditLog.value.size,
+                    providerHealth = ProviderRouter.instance.healthStates.value,
+                    usageSnapshots = ProviderRouter.instance.usageSnapshots.value
+                ),
+                subject = "HEADING AI Diagnostic Export"
+            )
+            Toast.makeText(activity, res.message, Toast.LENGTH_SHORT).show()
+        },
+        hardwareCapabilityReport = hwCapabilities,
+        onRequestWriteSettingsPermission = {
+            PermissionHelper.requestWriteSettings(activity)
+        },
+        onCaptureCamera = { activity.launchCameraCapture() },
+        cameraPermissionGranted = PermissionHelper.hasCameraPermission(activity),
+        quickToolsCount = heading.ai.ztra.automation.tools.HeadingToolRegistry.getDynamicToolCount(),
+        onQuickRunToolInChat = { toolId ->
+            if (toolId == "capture_camera_photo") {
+                activity.launchCameraCapture()
+                "Camera capture triggered"
+            } else {
+                val res = app.toolExecutor.execute(
+                    toolId = toolId,
+                    args = org.json.JSONObject(),
+                    taskId = "compose-chat-tool-${System.currentTimeMillis()}",
+                    allowInteractiveConfirmation = true
+                )
+                val summary = res.outputSummary.ifBlank { res.error }
+                val evidence = if (res.evidence.isNotBlank()) "\nEvidence: ${res.evidence}" else ""
+                app.chatRepository.addTurn("Run tool: $toolId", "$summary$evidence")
+                summary
+            }
+        },
+        motionIntensity = motionIntensity,
+        onChangeMotionIntensity = { intensity ->
+            prefs.motionIntensity = intensity
+            motionIntensity = intensity
+            activity.lifecycleScope.launch {
+                activity.headingDataStore.saveMotionIntensity(intensity)
+                activity.headingDataStore.saveReducedMotion(intensity == MotionIntensity.LOW)
+            }
+            activity.bumpRefreshTick()
+        },
+        useLegacyWebViewHud = useLegacyWebView,
+        onToggleLegacyWebViewHud = { legacy ->
+            prefs.useComposeUi = !legacy
+            useLegacyWebView = legacy
+            activity.bumpRefreshTick()
+            activity.checkUiEngineState()
+        },
+        onEnrollElevenLabsClone = { displayName, sampleFile, durationSec, consentConfirmed ->
+            withContext(Dispatchers.IO) {
+                app.voiceLibraryManager.enrollConsentedElevenLabsVoice(
+                    displayName = displayName,
+                    sampleFile = sampleFile,
+                    durationSec = durationSec,
+                    explicitConsentConfirmed = consentConfirmed,
+                    languageTag = prefs.language
+                ).map { it.displayName }
+            }
+        },
+        onOwnerProfileChanged = { activity.bumpRefreshTick() },
+        proxyConfig = proxyConfig,
+        onSaveProxyConfig = { enabled, baseUrl, token ->
+            ProviderRouter.instance.updateProxyConfig(prefs, enabled, baseUrl, token).map { saved ->
+                activity.bumpRefreshTick()
+                if (saved.isActive) "Saved HTTPS proxy (${saved.proxyBaseUrl})"
+                else "Proxy config saved (Direct BYOK active)"
+            }
+        },
+        onClearProxyConfig = {
+            ProviderRouter.instance.clearProxyConfig(prefs)
+            activity.bumpRefreshTick()
+        },
+        elevenLabsModelId = elevenLabsModelId,
+        onChangeElevenLabsModel = { modelId ->
+            prefs.elevenLabsModelId = modelId
+            elevenLabsModelId = modelId
+            activity.bumpRefreshTick()
+        },
+        elevenLabsConfigured = prefs.secretStorage.hasProviderApiKey("elevenlabs"),
+        elevenLabsMaskedKey = prefs.secretStorage.maskedKey("elevenlabs"),
+        elevenLabsVoiceId = elevenLabsVoiceId,
+        elevenLabsQuotaLabel = elQuotaSummary.orEmpty(),
+        elevenLabsTier = elSubscription?.tier.orEmpty(),
+        elevenLabsCreditsUsed = elSubscription?.characterCount ?: 0,
+        elevenLabsCreditsLimit = elSubscription?.characterLimit ?: 0,
+        elevenLabsLastCharsCharged = elLastCharsCharged,
+        elevenLabsAccountVoices = elAccountVoices,
+        onRefreshElevenLabsQuota = {
+            app.voiceEngineCoordinator.refreshElevenLabsQuota().fold(
+                onSuccess = { it.statusNote },
+                onFailure = { it.message ?: "Unable to fetch quota" }
+            )
+        },
+        onSaveElevenLabsApiKey = { key ->
+            app.voiceEngineCoordinator.saveElevenLabsApiKey(key)
+            activity.bumpRefreshTick()
+        },
+        onClearElevenLabsApiKey = {
+            app.voiceEngineCoordinator.clearElevenLabsApiKey()
+            activity.bumpRefreshTick()
+        },
+        onSetElevenLabsVoiceId = { voiceId ->
+            app.voiceEngineCoordinator.setElevenLabsVoiceId(voiceId)
+            elevenLabsVoiceId = prefs.elevenLabsVoiceId
+            activity.bumpRefreshTick()
+        },
+        onLookupElevenLabsVoice = { voiceId ->
+            app.voiceEngineCoordinator.lookupAndSelectElevenLabsVoice(voiceId).also {
+                elevenLabsVoiceId = prefs.elevenLabsVoiceId
+                activity.bumpRefreshTick()
+            }
+        },
+        onLoadElevenLabsVoices = {
+            app.voiceEngineCoordinator.listElevenLabsVoices()
+        },
+        onPlayElevenLabsPreviewUrl = { url ->
+            app.voiceEngineCoordinator.playFreeVoicePreview(url)
+        },
+        deviceCapabilityProfile = capabilityProfile,
+        localModels = localModels,
+        localModelDownloadEvent = localDownloadEvent,
+        loadedLocalModelState = loadedLocalState,
+        onStartModelDownload = { modelId -> app.localModelManager.startDownload(modelId) },
+        onCancelModelDownload = { modelId -> app.localModelManager.cancelDownload(modelId) },
+        onLoadLocalModel = { entity ->
+            activity.lifecycleScope.launch {
+                val res = app.liteRtLmProvider.loadModel(entity)
+                res.fold(
+                    onSuccess = { st ->
+                        app.localModelManager.markModelLoaded(st.modelId, st.backendLabel)
+                        Toast.makeText(activity, st.statusNote, Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = { err ->
+                        Toast.makeText(activity, err.message ?: "Failed to load local model", Toast.LENGTH_LONG).show()
+                    }
+                )
+            }
+        },
+        onUnloadLocalModel = {
+            activity.lifecycleScope.launch {
+                app.liteRtLmProvider.unloadModel()
+                app.localModelManager.markModelLoaded(null)
+                Toast.makeText(activity, "On-device model unloaded", Toast.LENGTH_SHORT).show()
+            }
+        },
+        onDeleteLocalModel = { modelId ->
+            activity.lifecycleScope.launch {
+                if (app.liteRtLmProvider.loadedState.value.modelId == modelId) {
+                    app.liteRtLmProvider.unloadModel()
+                }
+                app.localModelManager.deleteLocalModel(modelId)
+            }
+        },
+        onImportLocalModelFile = {
+            activity.offlineModelPickerLauncher.launch(arrayOf("*/*"))
+        },
+        browserController = app.headingBrowserController,
+        browserBookmarks = browserBookmarks,
+        browserHistory = browserHistory,
+        onRecordBrowserHistory = { url, title ->
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                app.memoryDatabase.browserHistoryDao().insert(
+                    BrowserHistoryEntity(url = url, title = title)
+                )
+            }
+        },
+        onToggleBrowserBookmark = { url, title ->
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                val dao = app.memoryDatabase.browserBookmarkDao()
+                val existing = dao.getAll().firstOrNull { it.url.equals(url, ignoreCase = true) }
+                if (existing != null) {
+                    dao.deleteById(existing.id)
+                } else {
+                    dao.insert(BrowserBookmarkEntity(url = url, title = title))
+                }
+            }
+        },
+        onDeleteBrowserBookmark = { id ->
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                app.memoryDatabase.browserBookmarkDao().deleteById(id)
+            }
+        },
+        onClearBrowserHistory = {
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                app.memoryDatabase.browserHistoryDao().clearAll()
+            }
+        },
+        cfHasCredentials = app.cloudflareImageClient.hasCredentials(),
+        cfMaskedAccountId = prefs.secretStorage.maskedKey(CloudflareImageClient.KEY_ACCOUNT_ID),
+        cfMaskedToken = prefs.secretStorage.maskedKey(CloudflareImageClient.KEY_API_TOKEN),
+        cfNeuronsUsedToday = cfNeuronsToday,
+        onSaveCloudflareCredentials = { accountId, token ->
+            app.cloudflareImageClient.saveCredentials(accountId, token)
+            activity.bumpRefreshTick()
+        },
+        onClearCloudflareCredentials = {
+            app.cloudflareImageClient.clearCredentials()
+            activity.bumpRefreshTick()
+        },
+        onGenerateCloudflareImage = { prompt, negPrompt, modelId, w, h, steps ->
+            val result = app.cloudflareImageClient.generateImage(
+                prompt = prompt,
+                negativePrompt = negPrompt,
+                modelId = modelId,
+                width = w,
+                height = h,
+                steps = steps
+            )
+            activity.bumpRefreshTick()
+            result
+        },
+        onSaveGeneratedImageToGallery = { path ->
+            app.cloudflareImageClient.saveToGallery(path).fold(
+                onSuccess = { "Saved PNG to Pictures/HEADING_AI gallery" },
+                onFailure = { it.message ?: "Unable to save to gallery" }
+            )
+        },
+        onShareGeneratedImage = { path -> activity.shareGeneratedImageFile(path) },
+        termuxStatus = termuxStatus,
+        onToggleTermuxEnabled = { enabled ->
+            app.termuxBridgeManager.setEnabled(enabled)
+            activity.bumpRefreshTick()
+        },
+        onConfigureTermux = { url, token ->
+            app.termuxBridgeManager.configureBridge(url, token).map { "Saved loopback config (${it.bridgeUrl})" }
+        },
+        onProbeTermuxHealth = { app.termuxBridgeManager.probeHealth() },
+        onExecuteTermuxCommand = { cmd, arg, confirmed ->
+            app.termuxBridgeManager.executeAllowlisted(cmd, arg, confirmed)
         }
     )
+    return enrichWorkspaceExtensions(activity = activity, base = baseExtensions, refreshTick = refreshTick)
 }
 
 internal fun buildMainPermissionsList(
@@ -580,14 +1008,34 @@ internal fun buildMainPermissionsList(
         onAction = { activity.requestAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     ),
     PermissionStatusItem(
+        title = "Camera",
+        subtitle = "For photo capture & vision",
+        granted = PermissionHelper.hasCameraPermission(activity),
+        enables = "On-demand camera photo capture via FileProvider for multimodal AI vision",
+        doesNotEnable = "Silent background camera recording",
+        iconKey = "screen",
+        actionLabel = "Allow Camera",
+        onAction = { activity.requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
+    ),
+    PermissionStatusItem(
         title = "Accessibility",
         subtitle = "For better control",
         granted = PermissionHelper.isAccessibilityServiceEnabled(activity),
-        enables = "Optional hands-free step automation (blocked in banking/UPI apps)",
+        enables = "Optional hands-free step automation & direct text entry (blocked in banking/password fields)",
         doesNotEnable = "Password/OTP capture or silent financial actions",
         iconKey = "accessibility",
         actionLabel = "Open Accessibility",
         onAction = { PermissionHelper.openAccessibilitySettings(activity) }
+    ),
+    PermissionStatusItem(
+        title = "Display Over Apps",
+        subtitle = "For floating Virtual Cursor overlay",
+        granted = PermissionHelper.hasOverlayPermission(activity),
+        enables = "Optional visual cursor overlay & HUD status badge outside HEADING",
+        doesNotEnable = "Hidden taps or background touch interception when disabled",
+        iconKey = "overlay",
+        actionLabel = "Allow Overlay",
+        onAction = { PermissionHelper.requestOverlayPermission(activity) }
     ),
     PermissionStatusItem(
         title = "Notifications",
@@ -663,8 +1111,8 @@ internal fun buildMainRedactedDiagnostics(
             appendLine("RAM: ${hardwareMetrics.availableRamMb}/${hardwareMetrics.totalRamMb} MB | Free Disk: ${hardwareMetrics.freeStorageGb} GB | Thermal: ${hardwareMetrics.thermalStatus}")
             appendLine("Active Provider: $activeProviderId ($activeModelId) | Policy: ${prefs.networkMode.label}")
             appendLine("Key Configured For Active Provider: ${prefs.secretStorage.hasProviderApiKey(activeProviderId)}")
-            appendLine("Runtime: VoskWakeWordReady=$voskReady | Online AI Providers Active")
-            appendLine("Voice Routing: STT=${voiceCap.activeSttProvider} | TTS=${voiceCap.activeTtsProvider} | WakeWord=${prefs.wakeWordEnabled}")
+            appendLine("Runtime: VoskWakeWordReady=$voskReady | LiteRT-LM=${app.liteRtLmProvider.loadedState.value.phase.label} (${app.liteRtLmProvider.loadedState.value.modelId ?: "none"}) | TermuxOptIn=${app.termuxBridgeManager.status.value.enabled}")
+            appendLine("CloudflareImageBYOK=${app.cloudflareImageClient.hasCredentials()} | VoiceRouting: STT=${voiceCap.activeSttProvider} | TTS=${voiceCap.activeTtsProvider} | WakeWord=${prefs.wakeWordEnabled}")
             appendLine("Memory Core Count: $memoryCount (TTL=${if (prefs.memoryRetentionDays == 0) "Never" else "${prefs.memoryRetentionDays}d"}) | MCP Hub Enabled: $mcpEnabled ($mcpClientCount clients, HTTP=$mcpServerRunning:$mcpServerPort)")
             appendLine("Agent Orchestrator: $agentStatusLabel | Verified Reports: $verifiedReportCount")
             appendLine("Ubuntu Agent: $ubuntuLabel | Audit Events: $ubuntuAuditCount")

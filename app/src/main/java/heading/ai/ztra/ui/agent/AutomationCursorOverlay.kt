@@ -22,7 +22,11 @@ import android.view.animation.DecelerateInterpolator
 import heading.ai.ztra.automation.device.CursorActionState
 import heading.ai.ztra.automation.device.PointerOverlayState
 import heading.ai.ztra.data.preferences.AppPreferences
+import heading.ai.ztra.data.preferences.MotionIntensity
 import heading.ai.ztra.util.PermissionHelper
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Full-screen pass-through Milestone 2 cyan HUD cursor overlay for task automation.
@@ -69,7 +73,7 @@ class AutomationCursorOverlay(
         if (canvasView == null) {
             attachInternal()
         }
-        canvasView?.applyState(state, preferences.reducedMotion)
+        canvasView?.applyState(state, preferences.motionIntensity)
 
         if (!state.pinnedVisible) {
             mainHandler.postDelayed(autoHideRunnable, AUTO_IDLE_HIDE_MS)
@@ -147,10 +151,18 @@ class AutomationCursorOverlay(
 
         private var moveAnimator: ValueAnimator? = null
         private var pulseAnimator: ValueAnimator? = null
+        private var blinkAnimator: ValueAnimator? = null
+        private var beamAlphaMultiplier = 1f
 
         private val cursorFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#00D8FF")
             style = Paint.Style.FILL
+        }
+        private val cursorSpecularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B3FFFFFF")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f * density
+            strokeJoin = Paint.Join.ROUND
         }
         private val cursorGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#5500D8FF")
@@ -206,28 +218,32 @@ class AutomationCursorOverlay(
         }
 
         private val pointerPath = Path()
+        private val arrowHeadPath = Path()
         private val badgeRect = RectF()
         private val highlightRectF = RectF()
 
         fun cancelAnimations() {
             moveAnimator?.cancel()
             pulseAnimator?.cancel()
+            blinkAnimator?.cancel()
         }
 
-        fun applyState(newState: PointerOverlayState, reducedMotion: Boolean) {
+        fun applyState(newState: PointerOverlayState, motionIntensity: MotionIntensity) {
             val prevX = if (hasPositioned) currentX else newState.x
             val prevY = if (hasPositioned) currentY else newState.y
             state = newState
             hasPositioned = true
+            val lowMotion = motionIntensity == MotionIntensity.LOW
 
-            if (reducedMotion || (prevX == newState.x && prevY == newState.y)) {
+            if (lowMotion || (prevX == newState.x && prevY == newState.y)) {
                 moveAnimator?.cancel()
                 currentX = newState.x
                 currentY = newState.y
             } else {
                 moveAnimator?.cancel()
+                val moveDuration = if (motionIntensity == MotionIntensity.HIGH) 120L else 85L
                 moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 170L
+                    duration = moveDuration
                     interpolator = DecelerateInterpolator()
                     addUpdateListener { anim ->
                         val t = anim.animatedValue as Float
@@ -242,12 +258,16 @@ class AutomationCursorOverlay(
             if (newState.pulseSeq != lastPulseSeq) {
                 lastPulseSeq = newState.pulseSeq
                 pulseAnimator?.cancel()
-                if (reducedMotion || newState.actionState == CursorActionState.IDLE) {
+                if (lowMotion || newState.actionState == CursorActionState.IDLE) {
                     pulseProgress = 1f
                 } else {
                     pulseProgress = 0f
                     pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                        duration = if (newState.actionState == CursorActionState.LONG_PRESSING) 650L else 380L
+                        duration = when (newState.actionState) {
+                            CursorActionState.LONG_PRESSING -> 420L
+                            CursorActionState.BLOCKED -> 340L
+                            else -> if (motionIntensity == MotionIntensity.HIGH) 260L else 200L
+                        }
                         interpolator = DecelerateInterpolator()
                         addUpdateListener { anim ->
                             pulseProgress = anim.animatedValue as Float
@@ -258,12 +278,38 @@ class AutomationCursorOverlay(
                 }
             }
 
+            if (newState.actionState == CursorActionState.TYPING && !lowMotion) {
+                if (blinkAnimator == null || blinkAnimator?.isRunning != true) {
+                    blinkAnimator = ValueAnimator.ofFloat(1f, 0.25f).apply {
+                        duration = 460L
+                        repeatCount = ValueAnimator.INFINITE
+                        repeatMode = ValueAnimator.REVERSE
+                        addUpdateListener { anim ->
+                            beamAlphaMultiplier = anim.animatedValue as Float
+                            invalidate()
+                        }
+                        start()
+                    }
+                }
+            } else {
+                blinkAnimator?.cancel()
+                blinkAnimator = null
+                beamAlphaMultiplier = 1f
+            }
+
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (!state.visible) return
+
+            val isBlocked = state.actionState == CursorActionState.BLOCKED
+            val accentColor = if (isBlocked) Color.parseColor("#FF4D6D") else Color.parseColor("#00D8FF")
+            cursorFillPaint.color = accentColor
+            cursorGlowPaint.color = if (isBlocked) Color.parseColor("#55FF4D6D") else Color.parseColor("#5500D8FF")
+            ripplePaint.color = if (isBlocked) Color.parseColor("#FF4D6D") else Color.parseColor("#00E5FF")
+            badgeBorderPaint.color = if (isBlocked) Color.parseColor("#CCFF4D6D") else Color.parseColor("#AA00D8FF")
 
             // 1. Target input field or element highlight reticle
             val bounds: Rect? = state.highlightBounds
@@ -275,25 +321,40 @@ class AutomationCursorOverlay(
                     bounds.bottom.toFloat() + 3f * density
                 )
                 val radius = 10f * density
-                highlightStrokePaint.color = if (state.actionState == CursorActionState.TYPING) {
-                    Color.parseColor("#E622D3EE")
-                } else {
-                    Color.parseColor("#B300D8FF")
+                highlightFillPaint.color = if (isBlocked) Color.parseColor("#24FF4D6D") else Color.parseColor("#1A00D8FF")
+                highlightStrokePaint.color = when (state.actionState) {
+                    CursorActionState.BLOCKED -> Color.parseColor("#E6FF4D6D")
+                    CursorActionState.TYPING -> Color.parseColor("#E622D3EE")
+                    else -> Color.parseColor("#B300D8FF")
                 }
                 canvas.drawRoundRect(highlightRectF, radius, radius, highlightFillPaint)
                 canvas.drawRoundRect(highlightRectF, radius, radius, highlightStrokePaint)
             }
 
-            // 2. Swipe trail when scrolling
+            // 2. Swipe trail & directional arrowhead when scrolling
             if (state.actionState == CursorActionState.SCROLLING) {
                 canvas.drawLine(state.x, state.y, state.endX, state.endY, swipeLinePaint)
-                canvas.drawCircle(state.endX, state.endY, 5f * density, cursorFillPaint)
+                val angle = atan2((state.endY - state.y).toDouble(), (state.endX - state.x).toDouble())
+                val headLen = 10f * density
+                arrowHeadPath.reset()
+                arrowHeadPath.moveTo(state.endX, state.endY)
+                arrowHeadPath.lineTo(
+                    (state.endX - headLen * cos(angle - 0.5)).toFloat(),
+                    (state.endY - headLen * sin(angle - 0.5)).toFloat()
+                )
+                arrowHeadPath.lineTo(
+                    (state.endX - headLen * cos(angle + 0.5)).toFloat(),
+                    (state.endY - headLen * sin(angle + 0.5)).toFloat()
+                )
+                arrowHeadPath.close()
+                canvas.drawPath(arrowHeadPath, cursorFillPaint)
             }
 
-            // 3. Expanding ripple ring on tap / hold / typing
+            // 3. Expanding ripple ring on tap / hold / typing / blocked
             if (pulseProgress < 1f && state.actionState != CursorActionState.IDLE) {
                 val maxR = when (state.actionState) {
                     CursorActionState.LONG_PRESSING -> 36f * density
+                    CursorActionState.BLOCKED -> 34f * density
                     CursorActionState.TYPING -> 26f * density
                     else -> 28f * density
                 }
@@ -302,7 +363,7 @@ class AutomationCursorOverlay(
                 canvas.drawCircle(currentX, currentY, r, ripplePaint)
             }
 
-            // 4. Cursor arrow + subtle glow
+            // 4. Cursor arrow + crisp inner specular + glow
             val s = 22f * density
             pointerPath.reset()
             pointerPath.moveTo(currentX, currentY)
@@ -317,9 +378,11 @@ class AutomationCursorOverlay(
             canvas.drawPath(pointerPath, cursorGlowPaint)
             canvas.drawPath(pointerPath, cursorFillPaint)
             canvas.drawPath(pointerPath, cursorStrokePaint)
+            canvas.drawLine(currentX + 2.5f * density, currentY + 4f * density, currentX + 2.5f * density, currentY + s * 0.65f, cursorSpecularPaint)
 
-            // 5. Typing I-beam indicator next to cursor
+            // 5. Typing I-beam caret next to cursor (animated blink on Balanced/High)
             if (state.actionState == CursorActionState.TYPING) {
+                typingBeamPaint.alpha = (255f * beamAlphaMultiplier).toInt().coerceIn(40, 255)
                 val ix = currentX + 18f * density
                 val iyTop = currentY - 6f * density
                 val iyBot = currentY + 12f * density

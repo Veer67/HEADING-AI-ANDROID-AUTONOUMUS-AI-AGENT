@@ -19,7 +19,8 @@ enum class CursorActionState(val badgeLabel: String) {
     TAPPING("TAP"),
     LONG_PRESSING("HOLD"),
     TYPING("TYPING"),
-    SCROLLING("SCROLL")
+    SCROLLING("SCROLL"),
+    BLOCKED("BLOCKED")
 }
 
 data class PointerOverlayState(
@@ -227,6 +228,26 @@ class PointerOverlayController(private val context: Context) {
             pulseSeq = cur.pulseSeq + 1L,
             updatedAtMs = System.currentTimeMillis(),
             lastActionNote = "Cursor swipe (${startX.toInt()},${startY.toInt()}) -> (${endX.toInt()},${endY.toInt()})"
+        )
+    }
+
+    fun showBlockedAt(x: Float, y: Float, label: String = "BLOCKED", bounds: Rect? = null) {
+        val cur = _state.value
+        if (!cur.cursorEnabled) return
+        val cx = x.coerceAtLeast(0f)
+        val cy = y.coerceAtLeast(0f)
+        _state.value = cur.copy(
+            visible = true,
+            x = cx,
+            y = cy,
+            endX = cx,
+            endY = cy,
+            actionState = CursorActionState.BLOCKED,
+            actionBadge = label.ifBlank { "BLOCKED" }.take(24),
+            highlightBounds = bounds?.let { Rect(it) },
+            pulseSeq = cur.pulseSeq + 1L,
+            updatedAtMs = System.currentTimeMillis(),
+            lastActionNote = "Protected field blocked at (${cx.toInt()}, ${cy.toInt()}) [$label]"
         )
     }
 

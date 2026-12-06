@@ -56,22 +56,32 @@ object UbuntuSecurityPolicy {
         "which", "lsb_release", "hostname", "arch", "nproc"
     )
 
+    private val dangerousFindFlags = setOf(
+        "-exec", "-execdir", "-ok", "-okdir", "-delete",
+        "-fprint", "-fprintf", "-fls", "-fprint0"
+    )
+
+    private val dangerousGrepFlags = setOf(
+        "--pre", "-f", "--file", "--files-from"
+    )
+
     fun evaluateTerminalCommand(rawCommand: String): UbuntuSecurityVerdict {
         val clean = rawCommand.trim()
         val lower = clean.lowercase()
-        if (clean.isEmpty()) {
+        val normalizedWs = lower.replace(Regex("\\s+"), " ")
+        if (clean.isEmpty() || clean.contains('\u0000')) {
             return UbuntuSecurityVerdict(
                 allowed = false,
                 requiresConfirmation = false,
                 isPrivileged = false,
                 riskTier = RiskTier.T3_HIGH_RISK_OR_PROHIBITED,
                 riskLevel = UbuntuRiskLevel.PROHIBITED,
-                reason = "Command cannot be empty.",
+                reason = "Command cannot be empty or contain null bytes.",
                 normalizedTarget = ""
             )
         }
 
-        val matchedBlocked = prohibitedCommandPatterns.firstOrNull { lower.contains(it) }
+        val matchedBlocked = prohibitedCommandPatterns.firstOrNull { lower.contains(it) || normalizedWs.contains(it) }
         if (matchedBlocked != null) {
             return UbuntuSecurityVerdict(
                 allowed = false,
@@ -97,8 +107,8 @@ object UbuntuSecurityPolicy {
             )
         }
 
-        if ((lower.contains("| sh") || lower.contains("| bash") || lower.contains("|sh") || lower.contains("|bash")) &&
-            (lower.contains("curl ") || lower.contains("wget "))
+        if ((normalizedWs.contains("| sh") || normalizedWs.contains("| bash") || normalizedWs.contains("|sh") || normalizedWs.contains("|bash")) &&
+            (normalizedWs.contains("curl ") || normalizedWs.contains("wget "))
         ) {
             return UbuntuSecurityVerdict(
                 allowed = false,
@@ -111,8 +121,8 @@ object UbuntuSecurityPolicy {
             )
         }
 
-        val isPrivileged = privilegedCommandPrefixes.any { lower.startsWith(it) || lower.contains(" $it") } ||
-            sensitiveSystemPaths.any { lower.contains(it) }
+        val isPrivileged = privilegedCommandPrefixes.any { normalizedWs.startsWith(it) || normalizedWs.contains(" $it") } ||
+            sensitiveSystemPaths.any { normalizedWs.contains(it) }
 
         if (isPrivileged) {
             return UbuntuSecurityVerdict(
@@ -126,9 +136,18 @@ object UbuntuSecurityPolicy {
             )
         }
 
-        val hasChaining = listOf(";", "&&", "||", ">", ">>", "`", "$(", "|").any { clean.contains(it) }
-        val firstToken = clean.split(Regex("\\s+")).firstOrNull()?.lowercase().orEmpty()
-        if (!hasChaining && firstToken in readOnlyCommands) {
+        val hasChaining = listOf(";", "&&", "||", ">", ">>", "<", "<<", "`", "$(", "|", "&", "\n", "\r", "{", "}", "(", ")", "\$IFS").any { clean.contains(it) }
+        val tokens = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val firstToken = tokens.firstOrNull()?.lowercase().orEmpty()
+        val safeArgs = tokens.drop(1).none { arg ->
+            val lowArg = arg.lowercase()
+            val flagName = lowArg.substringBefore('=')
+            arg.contains("..") ||
+                arg.startsWith("/") ||
+                (firstToken == "find" && flagName in dangerousFindFlags) ||
+                (firstToken == "grep" && (flagName in dangerousGrepFlags || lowArg.startsWith("-f")))
+        }
+        if (!hasChaining && firstToken in readOnlyCommands && safeArgs) {
             return UbuntuSecurityVerdict(
                 allowed = true,
                 requiresConfirmation = false,
@@ -168,7 +187,7 @@ object UbuntuSecurityPolicy {
             )
         }
 
-        if (cleanPath.contains("..") || cleanPath.startsWith("/")) {
+        if (cleanPath.contains("..") || cleanPath.startsWith("/") || cleanPath.contains("\\") || cleanPath.contains('\u0000')) {
             val isPrivilegedTarget = sensitiveSystemPaths.any { lowerPath.startsWith(it) }
             return UbuntuSecurityVerdict(
                 allowed = false,
@@ -176,7 +195,7 @@ object UbuntuSecurityPolicy {
                 isPrivileged = isPrivilegedTarget,
                 riskTier = RiskTier.T3_HIGH_RISK_OR_PROHIBITED,
                 riskLevel = UbuntuRiskLevel.PROHIBITED,
-                reason = "Blocked by workspace jail: absolute paths and '..' traversal are prohibited.",
+                reason = "Blocked by workspace jail: absolute paths, backslashes, null bytes, and '..' traversal are prohibited.",
                 normalizedTarget = cleanPath
             )
         }

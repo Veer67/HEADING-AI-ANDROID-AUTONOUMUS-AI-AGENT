@@ -27,6 +27,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -41,9 +42,13 @@ import heading.ai.ztra.data.memory.SkillEntity
 import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.device.DeviceTelemetryManager
 import heading.ai.ztra.mcp.DesktopCompanionClient
+import heading.ai.ztra.mcp.DiscoveredDesktopHost
+import heading.ai.ztra.mcp.LanDesktopDiscovery
 import heading.ai.ztra.mcp.McpHubManager
+import heading.ai.ztra.mcp.PendingUbuntuAction
 import heading.ai.ztra.network.provider.ProviderRouter
 import heading.ai.ztra.security.DiagnosticRedactor
+import heading.ai.ztra.background.HeadingConversationService
 import heading.ai.ztra.ui.agent.InAppTaskHudBanner
 import heading.ai.ztra.ui.settings.SettingsActivity
 import heading.ai.ztra.ui.webview.HeadingWebViewHelper
@@ -80,7 +85,8 @@ class HeadingHubActivity : AppCompatActivity() {
     private val pointerController by lazy { app.pointerOverlayController }
     private val browserController by lazy { app.headingBrowserController }
     private val mcpHub by lazy { McpHubManager.getInstance(this, prefs) }
-    private val desktopClient by lazy { DesktopCompanionClient(prefs) }
+    private val desktopClient by lazy { app.desktopCompanionClient }
+    private val ubuntuAgentManager by lazy { app.ubuntuAgentManager }
     private val elevenLabsClient = ElevenLabsVoiceClient()
 
     private var initialTab: String = "tools"
@@ -88,6 +94,11 @@ class HeadingHubActivity : AppCompatActivity() {
     private var lastPingNote: String = "Not tested yet"
     private var isPageLoaded = false
     private var lastVoiceQuotaNote: String = ""
+    private var discoveredHosts: List<DiscoveredDesktopHost> = emptyList()
+    private var isScanningLan: Boolean = false
+    private var discoveredAppsArr: JSONArray = JSONArray()
+    private var activeConfirmActionId: String? = null
+    private var activeConfirmDialog: androidx.appcompat.app.AlertDialog? = null
 
     private var pendingVoiceName: String = ""
     private var pendingVoiceLanguage: String = "en-US"
@@ -177,7 +188,11 @@ class HeadingHubActivity : AppCompatActivity() {
             onPause = { app.agentOrchestrator.pause() },
             onResume = { app.agentOrchestrator.resume() },
             onCancel = { app.agentOrchestrator.cancel() },
-            onDismiss = { app.agentOrchestrator.dismissTaskHud() }
+            onDismiss = { app.agentOrchestrator.dismissTaskHud() },
+            onPauseStore = { HeadingConversationService.pauseStoreTaskFromHud() },
+            onResumeStore = { HeadingConversationService.resumeStoreTaskFromHud() },
+            onCancelStore = { HeadingConversationService.cancelStoreTaskFromHud() },
+            onStopSession = { HeadingConversationService.stopSessionFromHud() }
         )
         val density = resources.displayMetrics.density
         val hudLp = FrameLayout.LayoutParams(
@@ -202,12 +217,30 @@ class HeadingHubActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::inAppTaskHudBanner.isInitialized) {
+            bindBannerState()
+        }
+        HeadingConversationService.refreshTaskOverlay()
         if (isPageLoaded) {
             pushHubSnapshot()
         }
     }
 
+    private fun bindBannerState() {
+        inAppTaskHudBanner.bindState(
+            snapshot = app.agentOrchestrator.taskSnapshot.value,
+            storeState = taskStore.stateFlow.value,
+            isSessionOn = HeadingConversationService.isSessionOn.value,
+            isStandby = HeadingConversationService.isStandby.value,
+            conversationState = HeadingConversationService.conversationState.value,
+            audioLevel = HeadingConversationService.audioLevel.value
+        )
+    }
+
     override fun onDestroy() {
+        ubuntuAgentManager.stopMonitoring()
+        activeConfirmDialog?.dismiss()
+        activeConfirmDialog = null
         fallbackCursorOverlay?.detach()
         fallbackCursorOverlay = null
         isolatedBrowserWebView?.destroy()
@@ -220,6 +253,7 @@ class HeadingHubActivity : AppCompatActivity() {
     private fun observeReactiveHubUpdates() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ubuntuAgentManager.startMonitoring()
                 launch {
                     heading.ai.ztra.audio.VoskModelManager.isModelReady.collect {
                         if (isPageLoaded) pushHubSnapshot()
@@ -246,11 +280,88 @@ class HeadingHubActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    app.agentOrchestrator.taskSnapshot.collect { snapshot ->
-                        inAppTaskHudBanner.bind(snapshot)
+                    app.agentOrchestrator.taskSnapshot.collect {
+                        bindBannerState()
+                    }
+                }
+                launch {
+                    taskStore.stateFlow.collect {
+                        bindBannerState()
+                        if (isPageLoaded) pushHubSnapshot()
+                    }
+                }
+                launch {
+                    HeadingConversationService.isSessionOn.collect {
+                        bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.isStandby.collect {
+                        bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.conversationState.collect {
+                        bindBannerState()
+                    }
+                }
+                launch { mcpHub.isEnabled.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { mcpHub.isServerRunning.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { mcpHub.activePin.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { mcpHub.pairedClients.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { mcpHub.auditLog.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.connectionState.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.pairedDevices.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.resources.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.directoryListing.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.openedFile.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.processes.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.terminalHistory.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.auditLog.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch { ubuntuAgentManager.busyAction.collect { if (isPageLoaded) pushHubSnapshot() } }
+                launch {
+                    ubuntuAgentManager.lastNotice.collect { notice ->
+                        if (!notice.isNullOrBlank()) {
+                            evalToast(notice)
+                            ubuntuAgentManager.clearNotice()
+                        }
+                    }
+                }
+                launch {
+                    ubuntuAgentManager.pendingAction.collect { pending ->
+                        if (pending != null && pending.id != activeConfirmActionId) {
+                            showUbuntuConfirmationDialog(pending)
+                        } else if (pending == null) {
+                            activeConfirmActionId = null
+                            activeConfirmDialog?.dismiss()
+                            activeConfirmDialog = null
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private fun showUbuntuConfirmationDialog(pending: PendingUbuntuAction) {
+        activeConfirmActionId = pending.id
+        runOnUiThread {
+            activeConfirmDialog?.dismiss()
+            val badge = if (pending.verdict.isPrivileged) "PRIVILEGED ${pending.verdict.riskTier.code}" else pending.verdict.riskTier.code
+            val dlg = MaterialAlertDialogBuilder(this)
+                .setTitle("${pending.title} [$badge]")
+                .setMessage("${pending.targetSummary}\n\n${pending.verdict.reason}")
+                .setCancelable(false)
+                .setPositiveButton("Approve & Execute") { _, _ ->
+                    activeConfirmActionId = null
+                    ubuntuAgentManager.approvePendingAction()
+                }
+                .setNegativeButton("Deny") { _, _ ->
+                    activeConfirmActionId = null
+                    ubuntuAgentManager.denyPendingAction()
+                }
+                .create()
+            activeConfirmDialog = dlg
+            dlg.show()
         }
     }
 
@@ -616,6 +727,27 @@ class HeadingHubActivity : AppCompatActivity() {
         }
         root.put("providerUsage", usageArr)
 
+        // System Readiness Overview
+        val accessibilityReady = PermissionHelper.isAccessibilityServiceEnabled(this@HeadingHubActivity)
+        val uConn = ubuntuAgentManager.connectionState.value
+        root.put("overview", JSONObject().apply {
+            put("accessibilityEnabled", accessibilityReady)
+            put("automationCursorEnabled", prefs.automationCursorEnabled)
+            put("cursorVisible", pt.visible)
+            put("cursorActionState", pt.actionState.name)
+            put("voskReady", voskReady)
+            put("mcpEnabled", mcpHub.isEnabled.value)
+            put("mcpServerRunning", mcpHub.isServerRunning.value)
+            put("mcpServerPort", mcpHub.serverPort.value.takeIf { it > 0 } ?: 8765)
+            put("desktopStatus", uConn.status.name)
+            put("desktopStatusLabel", uConn.status.label)
+            put("desktopLatencyMs", uConn.latencyMs ?: JSONObject.NULL)
+            put("toolsTotal", toolsJson.optInt("totalCount", 0))
+            put("skillsTotal", skillsArr.length())
+            put("memoriesTotal", memories.size)
+            put("safCount", workspaces.length())
+        })
+
         // MCP Hub & Paired Desktops
         val mcpClientsArr = JSONArray()
         mcpHub.pairedClients.value.forEach { c ->
@@ -623,7 +755,9 @@ class HeadingHubActivity : AppCompatActivity() {
                 put("clientId", c.clientId)
                 put("clientName", c.clientName)
                 put("pairedAtMs", c.pairedAtMs)
+                put("lastSeenMs", c.lastSeenMs)
                 put("scopes", c.allowedScopes.joinToString(", "))
+                put("scopesList", JSONArray(c.allowedScopes.toList()))
             })
         }
         val auditArr = JSONArray()
@@ -648,22 +782,165 @@ class HeadingHubActivity : AppCompatActivity() {
                 put("capabilitiesJson", d.capabilitiesJson)
             })
         }
+        val configurableScopes = listOf(
+            "device_status",
+            "perceive_screen",
+            "memory_query",
+            "file_list",
+            "browser_read",
+            "pointer_control",
+            "cursor_control"
+        )
         root.put("mcp", JSONObject().apply {
             put("enabled", mcpHub.isEnabled.value)
+            put("serverRunning", mcpHub.isServerRunning.value)
+            put("serverPort", mcpHub.serverPort.value.takeIf { it > 0 } ?: 8765)
+            put("bindAddress", mcpHub.bindAddress.value)
             put("lanIp", mcpHub.getLocalLanIp())
             val activePin = mcpHub.activePin.value
             put("activePin", activePin?.pin ?: JSONObject.NULL)
             put("pinExpiresAtMs", activePin?.expiresAtMs ?: 0L)
+            put("pairingBundle", mcpHub.buildPairingBundle(mcpHub.bindAddress.value == "127.0.0.1"))
+            put("configurableScopes", JSONArray(configurableScopes))
             put("clients", mcpClientsArr)
             put("audit", auditArr)
             put("desktops", desktopArr)
         })
 
+        // Real-time Ubuntu / Desktop Agent Workspace State
+        val uResources = ubuntuAgentManager.resources.value
+        val uDir = ubuntuAgentManager.directoryListing.value
+        val uFile = ubuntuAgentManager.openedFile.value
+        val uProcs = ubuntuAgentManager.processes.value
+        val uTerm = ubuntuAgentManager.terminalHistory.value
+        val uAudit = ubuntuAgentManager.auditLog.value
+        root.put("ubuntu", JSONObject().apply {
+            put("busyAction", ubuntuAgentManager.busyAction.value)
+            put("scanningLan", isScanningLan)
+            put("connectionState", JSONObject().apply {
+                put("status", uConn.status.name)
+                put("label", uConn.status.label)
+                put("latencyMs", uConn.latencyMs ?: JSONObject.NULL)
+                put("uptimeSeconds", uConn.uptimeSeconds ?: JSONObject.NULL)
+                put("statusDetail", uConn.statusDetail)
+                put("activeDeviceId", uConn.activeDevice?.deviceId ?: JSONObject.NULL)
+                put("activeDeviceName", uConn.activeDevice?.name ?: JSONObject.NULL)
+                put("activeDeviceBaseUrl", uConn.activeDevice?.baseUrl ?: JSONObject.NULL)
+                put("activeDeviceOs", uConn.activeDevice?.os ?: JSONObject.NULL)
+            })
+            val discoveredArr = JSONArray()
+            discoveredHosts.forEach { h ->
+                discoveredArr.put(JSONObject().apply {
+                    put("baseUrl", h.baseUrl)
+                    put("name", h.name)
+                    put("os", h.os)
+                    put("service", h.service)
+                    put("pinActive", h.pinActive)
+                    put("via", h.via)
+                })
+            }
+            put("discoveredHosts", discoveredArr)
+            if (uResources != null) {
+                put("resources", JSONObject().apply {
+                    put("hostname", uResources.hostname)
+                    put("distro", uResources.distro)
+                    put("kernel", uResources.kernel)
+                    put("arch", uResources.architecture)
+                    put("cpuCount", uResources.cpuCount)
+                    put("load1m", uResources.loadAverage1m)
+                    put("load5m", uResources.loadAverage5m)
+                    put("memUsedMb", uResources.memUsedMb ?: JSONObject.NULL)
+                    put("memTotalMb", uResources.memTotalMb ?: JSONObject.NULL)
+                    put("memPercent", uResources.memPercent ?: JSONObject.NULL)
+                    put("diskUsedGb", uResources.diskUsedGb)
+                    put("diskTotalGb", uResources.diskTotalGb)
+                    put("diskPercent", uResources.diskPercent)
+                    put("cpuTempC", uResources.cpuTempCelsius ?: JSONObject.NULL)
+                    put("workspaceDir", uResources.workspaceDir)
+                })
+            } else {
+                put("resources", JSONObject.NULL)
+            }
+            if (uDir != null) {
+                put("directory", JSONObject().apply {
+                    put("currentRelPath", uDir.currentRelPath)
+                    put("workspaceRoot", uDir.workspaceRoot)
+                    val itemsArr = JSONArray()
+                    uDir.items.forEach { item ->
+                        itemsArr.put(JSONObject().apply {
+                            put("name", item.name)
+                            put("path", item.path)
+                            put("isDir", item.isDir)
+                            put("sizeBytes", item.sizeBytes)
+                            put("mode", item.mode)
+                        })
+                    }
+                    put("items", itemsArr)
+                })
+            } else {
+                put("directory", JSONObject.NULL)
+            }
+            if (uFile != null) {
+                put("openedFile", JSONObject().apply {
+                    put("path", uFile.path)
+                    put("sha256", uFile.sha256)
+                    put("sizeBytes", uFile.sizeBytes)
+                    put("content", DiagnosticRedactor.redact(uFile.content.take(12_000)))
+                })
+            } else {
+                put("openedFile", JSONObject.NULL)
+            }
+            val procsArr = JSONArray()
+            uProcs.take(60).forEach { p ->
+                procsArr.put(JSONObject().apply {
+                    put("pid", p.pid)
+                    put("user", p.user)
+                    put("cpuPercent", p.cpuPercent)
+                    put("memPercent", p.memPercent)
+                    put("stat", p.stat)
+                    put("command", DiagnosticRedactor.redact(p.command))
+                })
+            }
+            put("processes", procsArr)
+            val termArr = JSONArray()
+            uTerm.take(25).forEach { t ->
+                termArr.put(JSONObject().apply {
+                    put("command", t.command)
+                    put("cwd", t.cwd)
+                    put("exitCode", t.exitCode)
+                    put("stdout", DiagnosticRedactor.redact(t.stdout.take(4000)))
+                    put("stderr", DiagnosticRedactor.redact(t.stderr.take(2000)))
+                    put("durationMs", t.durationMs)
+                    put("riskBadge", t.riskBadge)
+                    put("isError", t.isError)
+                })
+            }
+            put("terminal", termArr)
+            val uAuditArr = JSONArray()
+            uAudit.take(30).forEach { a ->
+                uAuditArr.put(JSONObject().apply {
+                    put("timestampMs", a.timestampMs)
+                    put("toolId", a.toolId)
+                    put("target", a.actionTarget)
+                    put("riskTier", a.riskTier)
+                    put("isPrivileged", a.isPrivileged)
+                    put("outcome", a.outcome)
+                    put("detail", a.detail)
+                })
+            }
+            put("audit", uAuditArr)
+            put("apps", discoveredAppsArr)
+        })
+
         // Diagnostics (strictly redacted)
+        val pkgVersion = runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            "${info.versionName ?: "1.9.2"} (${PackageInfoCompat.getLongVersionCode(info)})"
+        }.getOrDefault("1.9.2")
         val diagText = DiagnosticRedactor.redact(
             buildString {
                 appendLine("HEADING AI Diagnostic Snapshot (Redacted)")
-                appendLine("App Package: heading.ai.ztra | Version: 1.9.15 (192)")
+                appendLine("App Package: $packageName | Version: $pkgVersion")
                 appendLine("UI Engine: WebViewAssetLoader (${HeadingWebViewHelper.ASSET_HOST})")
                 appendLine("Network Mode: ${prefs.networkMode.name} | Explicit Fallback Consent: ${prefs.explicitFallbackConsent}")
                 appendLine("Active Provider: ${ProviderRouter.instance.activeProviderId.value} (${ProviderRouter.instance.activeModelId.value})")
@@ -672,7 +949,7 @@ class HeadingHubActivity : AppCompatActivity() {
                 appendLine("RAM: ${hw.availableRamMb}/${hw.totalRamMb} MB | Disk Free: ${hw.freeStorageGb} GB | Thermal: ${hw.thermalStatus}")
                 appendLine("Vosk Wake Word Ready: $voskReady | Speaker Biometric Ready: $speakerReady")
                 appendLine("Memories Count: ${memories.size} (Pending Sync: ${memorySync.pendingSyncCount}) | SAF Workspaces: ${workspaces.length()}")
-                appendLine("MCP Hub Enabled: ${mcpHub.isEnabled.value} | Paired MCP Clients: ${mcpClientsArr.length()} | Paired Desktops: ${desktopArr.length()}")
+                appendLine("MCP Hub Enabled: ${mcpHub.isEnabled.value} | Server Running: ${mcpHub.isServerRunning.value} (Port: ${mcpHub.serverPort.value}) | Clients: ${mcpClientsArr.length()} | Desktops: ${desktopArr.length()}")
             }
         )
         root.put("diagnostics", diagText)
@@ -747,6 +1024,8 @@ class HeadingHubActivity : AppCompatActivity() {
                 "show" -> pointerController.showPointer(x, y)
                 "move" -> pointerController.moveCursorTo(x, y)
                 "tap" -> pointerController.showTapAt(x, y, "TAP")
+                "double_tap" -> pointerController.showTapAt(x, y, "DOUBLE TAP")
+                "long_press" -> pointerController.showTapAt(x, y, "LONG PRESS")
                 "type", "focus_type" -> pointerController.showTypingAt(x, y, "TYPING")
                 "hide" -> pointerController.hidePointer()
                 else -> pointerController.refreshHardwarePointerDevices()
@@ -1133,7 +1412,7 @@ class HeadingHubActivity : AppCompatActivity() {
         fun flushMemorySync() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val count = app.memoryRepository.flushPendingLocalQueueToSynced()
-                evalToast("Reconciled $count queued memory record(s) to SYNCED")
+                evalToast("Reconciled $count queued memory record(s)")
                 pushHubSnapshot()
             }
         }
@@ -1193,15 +1472,104 @@ class HeadingHubActivity : AppCompatActivity() {
         @JavascriptInterface fun revokeMcpClient(clientId: String) { mcpHub.revokeClient(clientId); evalToast("MCP client revoked"); pushHubSnapshot() }
 
         @JavascriptInterface
-        fun pairDesktop(baseUrl: String, pin: String) {
+        fun startMcpServer(bindMode: String?) {
+            val bindAddress = if (bindMode.equals("adb", ignoreCase = true) || bindMode == "127.0.0.1") "127.0.0.1" else "0.0.0.0"
+            lifecycleScope.launch(Dispatchers.IO) {
+                val res = mcpHub.enableAndStartServer(bindAddress = bindAddress)
+                res.onSuccess { port ->
+                    evalToast("MCP HTTP/SSE server active on $bindAddress:$port")
+                }.onFailure { err ->
+                    evalToast(err.message ?: "Failed starting MCP server")
+                }
+                pushHubSnapshot()
+            }
+        }
+
+        @JavascriptInterface
+        fun stopMcpServer() {
+            mcpHub.stopServer()
+            evalToast("MCP HTTP/SSE listener stopped")
+            pushHubSnapshot()
+        }
+
+        @JavascriptInterface
+        fun setMcpClientScope(clientId: String, scopeName: String, granted: Boolean) {
+            val existing = mcpHub.pairedClients.value.firstOrNull { it.clientId == clientId } ?: return
+            val updated = if (granted) existing.allowedScopes + scopeName else existing.allowedScopes - scopeName
+            mcpHub.updateClientScopes(clientId, updated)
+            evalToast("Updated scope '$scopeName' for ${existing.clientName}")
+            pushHubSnapshot()
+        }
+
+        @JavascriptInterface
+        fun copyHubText(label: String, text: String) {
+            runOnUiThread {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText(label, text))
+                evalToast("$label copied to clipboard")
+            }
+        }
+
+        @JavascriptInterface
+        fun scanLanDesktops() {
+            if (prefs.networkMode == NetworkMode.OFFLINE_ONLY) {
+                evalToast("LAN discovery blocked in Offline-Only mode")
+                return
+            }
+            isScanningLan = true
+            pushHubSnapshot()
             lifecycleScope.launch {
-                val res = desktopClient.pairWithPin(baseUrl, pin)
+                discoveredHosts = LanDesktopDiscovery.discoverLocalHosts(this@HeadingHubActivity, prefs.networkMode)
+                isScanningLan = false
+                evalToast(
+                    if (discoveredHosts.isEmpty()) "No active HEADING desktop hosts detected on LAN"
+                    else "Found ${discoveredHosts.size} HEADING desktop host(s) on LAN"
+                )
+                pushHubSnapshot()
+            }
+        }
+
+        @JavascriptInterface
+        fun pairDesktopSmart(urlOrUri: String, manualPin: String) {
+            val parsed = LanDesktopDiscovery.parsePairingPayload(urlOrUri)
+            val targetUrl = parsed?.url ?: urlOrUri.trim()
+            val targetPin = manualPin.trim().ifBlank { parsed?.pin.orEmpty() }
+            if (targetUrl.isBlank() || targetPin.length != 6) {
+                evalToast("Provide a valid Desktop URL (or heading-pair:// URI) and 6-digit PIN")
+                return
+            }
+            lifecycleScope.launch {
+                val res = ubuntuAgentManager.pairUbuntuHost(targetUrl, targetPin)
                 res.onSuccess { dev ->
-                    evalToast("Paired with ${dev.name} (${dev.os})")
+                    evalToast("Paired & linked with ${dev.name} (${dev.os})")
                     pushHubSnapshot()
                 }.onFailure { err ->
                     evalToast(err.message ?: "Desktop pairing failed")
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun pairDesktop(baseUrl: String, pin: String) {
+            pairDesktopSmart(baseUrl, pin)
+        }
+
+        @JavascriptInterface fun refreshUbuntuStatus() { lifecycleScope.launch { ubuntuAgentManager.refreshConnectionNow(); pushHubSnapshot() } }
+        @JavascriptInterface fun selectUbuntuDevice(deviceId: String) { ubuntuAgentManager.selectDevice(deviceId); pushHubSnapshot() }
+        @JavascriptInterface fun refreshUbuntuResources() { lifecycleScope.launch { ubuntuAgentManager.refreshResources(); pushHubSnapshot() } }
+        @JavascriptInterface fun browseUbuntuDir(relativePath: String) { lifecycleScope.launch { ubuntuAgentManager.browseDirectory(relativePath); pushHubSnapshot() } }
+        @JavascriptInterface fun readUbuntuFile(relativePath: String) { lifecycleScope.launch { ubuntuAgentManager.readFile(relativePath); pushHubSnapshot() } }
+        @JavascriptInterface fun writeUbuntuFile(relativePath: String, content: String) { ubuntuAgentManager.requestWriteFile(relativePath, content) }
+        @JavascriptInterface fun deleteUbuntuFile(relativePath: String) { ubuntuAgentManager.requestDeleteFile(relativePath) }
+        @JavascriptInterface fun execUbuntuTerminal(command: String, cwd: String) { lifecycleScope.launch { ubuntuAgentManager.submitTerminalCommand(command, cwd); pushHubSnapshot() } }
+        @JavascriptInterface fun refreshUbuntuProcesses(query: String) { lifecycleScope.launch { ubuntuAgentManager.refreshProcesses(query); pushHubSnapshot() } }
+        @JavascriptInterface
+        fun signalUbuntuProcess(pid: Int, signal: String) {
+            val proc = ubuntuAgentManager.processes.value.firstOrNull { it.pid == pid }
+            if (proc != null) {
+                ubuntuAgentManager.requestManageProcess(proc, signal)
+            } else {
+                evalToast("Process PID $pid not in current snapshot; refresh processes first")
             }
         }
 
@@ -1229,22 +1597,9 @@ class HeadingHubActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 val res = desktopClient.discoverApps(deviceId)
                 res.onSuccess { json ->
-                    val arr = json.optJSONArray("apps")
-                    val count = arr?.length() ?: 0
-                    val preview = buildString {
-                        appendLine("Discovered $count app(s):")
-                        for (i in 0 until minOf(count, 15)) {
-                            val item = arr?.optJSONObject(i) ?: continue
-                            appendLine("• ${item.optString("name")} [${item.optString("source")}]")
-                        }
-                    }
-                    withContext(Dispatchers.Main) {
-                        MaterialAlertDialogBuilder(this@HeadingHubActivity)
-                            .setTitle("Installed Desktop Apps")
-                            .setMessage(preview)
-                            .setPositiveButton("OK", null)
-                            .show()
-                    }
+                    discoveredAppsArr = json.optJSONArray("apps") ?: JSONArray()
+                    evalToast("Loaded ${discoveredAppsArr.length()} installed desktop app(s)")
+                    pushHubSnapshot()
                 }.onFailure { err ->
                     evalToast(err.message ?: "Failed to query desktop apps")
                 }
@@ -1253,9 +1608,11 @@ class HeadingHubActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun revokeDesktop(deviceId: String) {
-            desktopClient.revokePairedDevice(deviceId)
-            evalToast("Desktop companion revoked")
-            pushHubSnapshot()
+            lifecycleScope.launch {
+                ubuntuAgentManager.revokeDevice(deviceId)
+                discoveredAppsArr = JSONArray()
+                pushHubSnapshot()
+            }
         }
 
         @JavascriptInterface

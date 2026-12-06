@@ -1,7 +1,15 @@
 package heading.ai.ztra.ui.compose
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import heading.ai.ztra.automation.browser.BrowserSessionSnapshot
 import heading.ai.ztra.automation.device.AutoClickerState
@@ -63,7 +72,6 @@ import heading.ai.ztra.ui.theme.LocalHeadingLayoutSpec
 import heading.ai.ztra.ui.theme.LocalHeadingPerformanceProfile
 import heading.ai.ztra.ui.theme.rememberHeadingLayoutSpec
 import heading.ai.ztra.ui.theme.rememberHeadingPerformanceProfile
-import kotlinx.coroutines.launch
 
 @Composable
 fun HeadingAiApp(
@@ -108,7 +116,7 @@ fun HeadingAiApp(
     onboardingCompleted: Boolean = true,
     reducedMotion: Boolean = false,
     networkMode: NetworkMode = NetworkMode.ONLINE_ALLOWED,
-    uiStyle: HeadingUiStyle = HeadingUiStyle.CYBER_JARVIS_HUD,
+    uiStyle: HeadingUiStyle = HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL,
     onChangeUiStyle: (HeadingUiStyle) -> Unit = {},
     onMicTriggered: () -> Unit = {},
     onInterruptVoice: () -> Unit = {},
@@ -195,9 +203,13 @@ fun HeadingAiApp(
     onSignalUbuntuProcess: (UbuntuProcessInfo, String) -> Unit = { _, _ -> },
     onApproveUbuntuAction: () -> Unit = {},
     onDenyUbuntuAction: () -> Unit = {},
+    showSplash: Boolean = false,
     extensions: HeadingAppExtensions = HeadingAppExtensions()
 ) {
-    val perfProfile = rememberHeadingPerformanceProfile(reducedMotion = reducedMotion)
+    val perfProfile = rememberHeadingPerformanceProfile(
+        reducedMotion = reducedMotion,
+        motionIntensity = extensions.motionIntensity
+    )
 
     HeadingMaterialTheme(uiStyle = uiStyle) {
         var currentScreen by remember { mutableStateOf(initialScreen) }
@@ -207,28 +219,40 @@ fun HeadingAiApp(
         var showVoiceOverlay by remember { mutableStateOf(false) }
         var showUiStyleStudio by remember { mutableStateOf(false) }
         var showOnboarding by remember(onboardingCompleted) { mutableStateOf(!onboardingCompleted) }
+        var splashVisible by remember(showSplash) { mutableStateOf(showSplash) }
+        var imageStudioPrompt by remember { mutableStateOf(extensions.initialImagePrompt) }
         val snackbarHostState = remember { SnackbarHostState() }
+        var isDrawerOpen by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
 
         BackHandler(
-            enabled = showQuickTools || showVoiceOverlay || showUiStyleStudio || currentScreen != HeadingScreen.HOME
+            enabled = splashVisible || isDrawerOpen || showQuickTools || showVoiceOverlay || showUiStyleStudio || currentScreen != HeadingScreen.HOME
         ) {
             when {
+                splashVisible -> splashVisible = false
+                isDrawerOpen -> isDrawerOpen = false
                 showUiStyleStudio -> showUiStyleStudio = false
                 showQuickTools -> showQuickTools = false
                 showVoiceOverlay -> showVoiceOverlay = false
                 currentScreen == HeadingScreen.TOOLS || currentScreen == HeadingScreen.SKILLS -> currentScreen = HeadingScreen.TOOLS_HUB
-                currentScreen == HeadingScreen.VOICE_LIBRARY -> currentScreen = HeadingScreen.VOICE
+                currentScreen == HeadingScreen.VOICE_LIBRARY || currentScreen == HeadingScreen.VOICE_ENROLLMENT -> currentScreen = HeadingScreen.VOICE
                 currentScreen == HeadingScreen.CHAT -> currentScreen = HeadingScreen.CHAT_LANDING
+                currentScreen == HeadingScreen.DESKTOP_AGENT -> currentScreen = HeadingScreen.DESKTOP_CONNECTION
+                currentScreen == HeadingScreen.OFFLINE_AI -> currentScreen = HeadingScreen.AI_MODELS
                 currentScreen in setOf(
                     HeadingScreen.APP_INFO, HeadingScreen.MCP_HUB, HeadingScreen.APPEARANCE,
                     HeadingScreen.CHAT_DATA, HeadingScreen.NOTIFICATIONS,
-                    HeadingScreen.AI_MODELS, HeadingScreen.PROVIDERS, HeadingScreen.VOICE, HeadingScreen.PERMISSIONS
+                    HeadingScreen.AI_MODELS, HeadingScreen.PROVIDERS, HeadingScreen.VOICE, HeadingScreen.PERMISSIONS,
+                    HeadingScreen.AI_SETTINGS, HeadingScreen.DEVICE_SETTINGS, HeadingScreen.PRIVACY_SECURITY
                 ) -> currentScreen = HeadingScreen.SETTINGS
                 currentScreen in setOf(
                     HeadingScreen.TOOLS_HUB, HeadingScreen.MEMORY, HeadingScreen.TASKS,
                     HeadingScreen.DEVICE_INTEL, HeadingScreen.SCREEN_AWARENESS,
-                    HeadingScreen.DIAGNOSTICS, HeadingScreen.UBUNTU_CONTROL
+                    HeadingScreen.DIAGNOSTICS, HeadingScreen.UBUNTU_CONTROL,
+                    HeadingScreen.BROWSER, HeadingScreen.IMAGE_STUDIO, HeadingScreen.TERMUX_BRIDGE,
+                    HeadingScreen.AGENT_HUB, HeadingScreen.WORKFLOW_STUDIO,
+                    HeadingScreen.DESKTOP_CONNECTION, HeadingScreen.VIEWER_3D,
+                    HeadingScreen.PROJECTS, HeadingScreen.AUTOMATION_SCHEDULE
                 ) -> currentScreen = HeadingScreen.HUB
                 else -> currentScreen = HeadingScreen.HOME
             }
@@ -244,15 +268,21 @@ fun HeadingAiApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(HeadingColors.RadialCenter, HeadingColors.DeepNavy, HeadingColors.VoidBackground),
-                            center = Offset(500f, 360f),
-                            radius = 1200f
+                        .then(
+                            if (uiStyle == HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL) {
+                                Modifier.background(HeadingColors.VoidBackground)
+                            } else {
+                                Modifier.background(
+                                    Brush.radialGradient(
+                                        colors = listOf(HeadingColors.RadialCenter, HeadingColors.DeepNavy, HeadingColors.VoidBackground),
+                                        center = Offset(500f, 360f),
+                                        radius = 1200f
+                                    )
+                                )
+                            }
                         )
-                    )
-            ) {
-                HeadingCyberGridBackground()
+                ) {
+                    HeadingCyberGridBackground()
 
                 BoxWithConstraints(
                     modifier = Modifier
@@ -268,6 +298,7 @@ fun HeadingAiApp(
                         HeadingScreenRouter(
                             currentScreen = currentScreen,
                             onNavigate = { currentScreen = it },
+                            onOpenDrawer = { isDrawerOpen = true },
                             providerFocusId = providerFocusId,
                             onFocusProvider = { providerFocusId = it },
                             chatDraft = chatDraft,
@@ -398,7 +429,14 @@ fun HeadingAiApp(
                             onExecuteUbuntuCommand = onExecuteUbuntuCommand,
                             onRefreshUbuntuProcesses = onRefreshUbuntuProcesses,
                             onSignalUbuntuProcess = onSignalUbuntuProcess,
-                            extensions = extensions,
+                            extensions = extensions.copy(
+                                initialImagePrompt = imageStudioPrompt,
+                                onOpenBrowser = { currentScreen = HeadingScreen.BROWSER },
+                                onOpenImageStudio = { prompt ->
+                                    imageStudioPrompt = prompt
+                                    currentScreen = HeadingScreen.IMAGE_STUDIO
+                                }
+                            ),
                             snackbarHostState = snackbarHostState,
                             scope = scope
                         )
@@ -470,6 +508,50 @@ fun HeadingAiApp(
                                 pending = ubuntuPendingAction,
                                 onApprove = onApproveUbuntuAction,
                                 onDeny = onDenyUbuntuAction
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = isDrawerOpen,
+                            enter = if (reducedMotion) fadeIn(tween(1)) else fadeIn(tween(180)) + slideInHorizontally(tween(200)) { -it },
+                            exit = if (reducedMotion) fadeOut(tween(1)) else fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it }
+                        ) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                HeadingDrawerSheetContent(
+                                    currentScreen = currentScreen,
+                                    userName = userName,
+                                    isOnline = isOnline && networkMode != NetworkMode.OFFLINE_ONLY,
+                                    onNavigate = { target ->
+                                        println("DEBUG_DRAWER_NAVIGATE: $target")
+                                        currentScreen = target
+                                    },
+                                    onClose = {
+                                        println("DEBUG_DRAWER_ON_CLOSE")
+                                        isDrawerOpen = false
+                                    }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .background(Color.Black.copy(alpha = 0.56f))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClickLabel = "Close navigation menu",
+                                            onClick = {
+                                                println("DEBUG_SCRIM_CLICKED")
+                                                isDrawerOpen = false
+                                            }
+                                        )
+                                )
+                            }
+                        }
+
+                        if (splashVisible) {
+                            AnimatedSplashScreen(
+                                reducedMotion = reducedMotion,
+                                onFinished = { splashVisible = false }
                             )
                         }
                     }

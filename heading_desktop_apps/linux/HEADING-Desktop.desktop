@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=HEADING Desktop Companion
+Comment=Pair your Ubuntu PC with HEADING AI Mobile via 6-digit PIN
+Exec=__EXEC_PATH__
+Terminal=false
+Categories=Utility;Development;
+StartupNotify=true

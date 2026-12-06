@@ -146,6 +146,40 @@ class DesktopCompanionClient(
         }
     }
 
+    fun registerClaimedDesktop(
+        deviceId: String,
+        name: String,
+        baseUrl: String,
+        os: String,
+        sessionType: String,
+        desktopToken: String,
+        capabilities: List<String> = emptyList()
+    ): Result<PairedDesktopDevice> {
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        val (allowed, reason) = isEndpointAllowed(cleanUrl)
+        if (!allowed) return Result.failure(IllegalStateException(reason))
+
+        val cleanDeviceId = deviceId.trim()
+        val cleanToken = desktopToken.trim()
+        if (cleanDeviceId.isBlank() || cleanToken.length < 16) {
+            return Result.failure(IllegalArgumentException("Invalid claimed desktop identifier or bearer token"))
+        }
+
+        preferences.secretStorage.setMcpSecret("desktop_$cleanDeviceId", cleanToken)
+        val device = PairedDesktopDevice(
+            deviceId = cleanDeviceId,
+            name = name.ifBlank { os.ifBlank { "Desktop Companion" } },
+            baseUrl = cleanUrl,
+            os = os.ifBlank { "Desktop" },
+            sessionType = sessionType.ifBlank { "desktop" },
+            pairedAtMs = System.currentTimeMillis(),
+            capabilitiesJson = JSONArray(capabilities).toString()
+        )
+        val updated = listPairedDevices().filterNot { it.deviceId == cleanDeviceId } + device
+        saveDevices(updated)
+        return Result.success(device)
+    }
+
     suspend fun fetchCapabilities(deviceId: String): Result<JSONObject> = withContext(Dispatchers.IO) {
         callDeviceGet(deviceId, "/api/capabilities")
     }

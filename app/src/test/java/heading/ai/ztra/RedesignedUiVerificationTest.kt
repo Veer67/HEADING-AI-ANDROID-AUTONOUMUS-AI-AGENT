@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import heading.ai.ztra.data.model.ChatTurn
 import heading.ai.ztra.data.model.ConversationState
 import heading.ai.ztra.data.preferences.AppPreferences
+import heading.ai.ztra.data.preferences.MotionIntensity
 import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.data.repository.ChatRepository
 import heading.ai.ztra.device.HardwareMetrics
@@ -283,6 +284,62 @@ class RedesignedUiVerificationTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_appearance_card").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appearance_motion_low").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_motion_balanced").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_motion_high").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("appearance_reduced_motion_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_legacy_webview_switch").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun appearanceMotionIntensityAndComposeVoiceEnrollment_workInComposeHud() {
+        var selectedIntensity = MotionIntensity.BALANCED
+        var legacyFallback = false
+
+        composeRule.setContent {
+            var currentScreen by remember { mutableStateOf(HeadingScreen.APPEARANCE) }
+            HeadingAiApp(
+                initialScreen = currentScreen,
+                providers = ProviderRouter.instance.getAllProviders(),
+                elevenLabsConfigured = true,
+                elevenLabsMaskedKey = "sk-••••99",
+                extensions = HeadingAppExtensions(
+                    motionIntensity = selectedIntensity,
+                    onChangeMotionIntensity = { selectedIntensity = it },
+                    useLegacyWebViewHud = legacyFallback,
+                    onToggleLegacyWebViewHud = { legacyFallback = it }
+                ),
+                onboardingCompleted = true,
+                reducedMotion = true
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("appearance_motion_high").performScrollTo().performClick()
+        assertEquals(MotionIntensity.HIGH, selectedIntensity)
+
+        composeRule.onNodeWithTag("appearance_legacy_webview_switch").performScrollTo().performClick()
+        assertTrue(legacyFallback)
+    }
+
+    @Test
+    fun nativeComposeVoiceEnrollmentScreen_rendersOwnerVoiceAndElevenLabsSections() {
+        composeRule.setContent {
+            HeadingAiApp(
+                initialScreen = HeadingScreen.VOICE_ENROLLMENT,
+                providers = ProviderRouter.instance.getAllProviders(),
+                elevenLabsConfigured = true,
+                elevenLabsMaskedKey = "el-••••42",
+                onboardingCompleted = true,
+                reducedMotion = true
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("voice_enroll_status_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_enroll_steps_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_enroll_record_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_enroll_verify_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_enroll_elevenlabs_card").performScrollTo().assertIsDisplayed()
     }
 }

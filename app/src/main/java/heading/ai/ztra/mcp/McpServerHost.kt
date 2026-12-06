@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -33,6 +34,7 @@ class McpServerHost(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val connectionPermits = Semaphore(32)
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
 
@@ -62,7 +64,17 @@ class McpServerHost(
                 while (isActive && !ss.isClosed) {
                     try {
                         val client = ss.accept()
-                        launch { handleConnection(client) }
+                        if (!connectionPermits.tryAcquire()) {
+                            runCatching { client.close() }
+                            continue
+                        }
+                        launch {
+                            try {
+                                handleConnection(client)
+                            } finally {
+                                connectionPermits.release()
+                            }
+                        }
                     } catch (_: Exception) {
                         if (ss.isClosed) break
                     }
@@ -121,17 +133,34 @@ class McpServerHost(
                 }
             }
 
-            val contentLength = headers["content-length"]?.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
+            val rawContentLen = headers["content-length"]
+            val contentLength = if (rawContentLen == null) {
+                0
+            } else {
+                val parsedLen = rawContentLen.toIntOrNull()
+                if (parsedLen == null || parsedLen < 0) {
+                    writeHttpResponse(output, 400, "application/json", """{"error":"Invalid Content-Length"}""")
+                    return
+                }
+                if (parsedLen > MAX_BODY_BYTES) {
+                    writeHttpResponse(output, 413, "application/json", """{"error":"Payload too large"}""")
+                    return
+                }
+                parsedLen
+            }
             val bodyBytes = if (contentLength > 0) readExactBytes(input, contentLength) else ByteArray(0)
             val bodyString = String(bodyBytes, Charsets.UTF_8)
+            val remoteIp = sock.inetAddress?.hostAddress ?: "unknown"
 
             when {
                 method == "GET" && path == "/health" -> {
                     val healthJson = JSONObject()
                         .put("server", "HEADING-AI-MCP")
                         .put("status", if (hubManager.isEnabled.value) "ok" else "disabled")
+                        .put("serverRunning", _isRunning.value)
                         .put("protocol", "2024-11-05")
                         .put("port", _boundPort.value)
+                        .put("pairedClients", hubManager.pairedClients.value.size)
                         .toString()
                     writeHttpResponse(output, 200, "application/json", healthJson)
                 }
@@ -151,14 +180,23 @@ class McpServerHost(
                         } else {
                             setOf("device_status", "perceive_screen", "memory_query")
                         }
-                        val paired = hubManager.approvePairing(clientName, pin, scopes)
+                        val paired = hubManager.approvePairing(clientName, pin, scopes, remoteIp)
                         paired.fold(
                             onSuccess = { token ->
                                 val clientId = hubManager.pairedClients.value.lastOrNull()?.clientId.orEmpty()
+                                val lanHost = hubManager.getLocalLanIp()
+                                val boundPort = _boundPort.value.takeIf { it > 0 } ?: DEFAULT_PORT
+                                val baseUrl = if (lanHost.startsWith("127.") || lanHost == "Unavailable") {
+                                    "http://127.0.0.1:$boundPort"
+                                } else {
+                                    "http://$lanHost:$boundPort"
+                                }
                                 val resp = JSONObject()
                                     .put("clientId", clientId)
                                     .put("token", token)
                                     .put("scopes", org.json.JSONArray(scopes.toList()))
+                                    .put("endpointUrl", "$baseUrl/mcp")
+                                    .put("sseUrl", "$baseUrl/sse")
                                     .toString()
                                 writeHttpResponse(output, 200, "application/json", resp)
                             },
@@ -173,6 +211,77 @@ class McpServerHost(
                         )
                     } catch (e: Exception) {
                         writeHttpResponse(output, 400, "application/json", """{"error":"Invalid pairing payload"}""")
+                    }
+                }
+
+                method == "POST" && path == "/pair/desktop-claim" -> {
+                    try {
+                        val json = JSONObject(bodyString)
+                        val pin = json.optString("pin", "")
+                        val deviceId = json.optString("device_id", json.optString("deviceId", ""))
+                        val deviceName = json.optString("device_name", json.optString("deviceName", "Desktop Companion"))
+                        val osName = json.optString("os_name", json.optString("osName", "Desktop"))
+                        val sessionType = json.optString("session_type", json.optString("sessionType", "desktop"))
+                        val companionUrl = json.optString("companion_url", json.optString("companionUrl", ""))
+                        val desktopToken = json.optString("desktop_token", json.optString("desktopToken", ""))
+                        val capsArr = json.optJSONArray("capabilities")
+                        val capabilities = buildList {
+                            if (capsArr != null) {
+                                for (i in 0 until capsArr.length()) {
+                                    add(capsArr.optString(i))
+                                }
+                            }
+                        }
+                        val claimed = hubManager.approveDesktopClaim(
+                            DesktopClaimRequest(
+                                pin = pin,
+                                deviceId = deviceId,
+                                deviceName = deviceName,
+                                osName = osName,
+                                sessionType = sessionType,
+                                companionUrl = companionUrl,
+                                desktopToken = desktopToken,
+                                capabilities = capabilities,
+                                remoteIp = remoteIp
+                            )
+                        )
+                        claimed.fold(
+                            onSuccess = { res ->
+                                val lanHost = hubManager.getLocalLanIp()
+                                val boundPort = _boundPort.value.takeIf { it > 0 } ?: DEFAULT_PORT
+                                val baseUrl = if (lanHost.startsWith("127.") || lanHost == "Unavailable") {
+                                    "http://127.0.0.1:$boundPort"
+                                } else {
+                                    "http://$lanHost:$boundPort"
+                                }
+                                val resp = JSONObject()
+                                    .put("ok", true)
+                                    .put("clientId", res.clientId)
+                                    .put("token", res.mobileToken)
+                                    .put("deviceId", res.deviceId)
+                                    .put("companionUrl", res.resolvedCompanionUrl)
+                                    .put("scopes", org.json.JSONArray(res.scopes.toList()))
+                                    .put("endpointUrl", "$baseUrl/mcp")
+                                    .put("sseUrl", "$baseUrl/sse")
+                                    .toString()
+                                writeHttpResponse(output, 200, "application/json", resp)
+                            },
+                            onFailure = { err ->
+                                val errCode = when {
+                                    err.message.orEmpty().contains("Too many pairing attempts", ignoreCase = true) -> 429
+                                    err is IllegalArgumentException -> 400
+                                    else -> 403
+                                }
+                                writeHttpResponse(
+                                    output,
+                                    errCode,
+                                    "application/json",
+                                    JSONObject().put("ok", false).put("error", err.message ?: "Desktop claim rejected").toString()
+                                )
+                            }
+                        )
+                    } catch (_: Exception) {
+                        writeHttpResponse(output, 400, "application/json", """{"ok":false,"error":"Invalid desktop claim payload"}""")
                     }
                 }
 
@@ -191,6 +300,18 @@ class McpServerHost(
                     }
                     output.write(sseHeaders.toByteArray(Charsets.UTF_8))
                     output.flush()
+                }
+
+                method == "GET" && path == "/mcp" -> {
+                    val info = JSONObject()
+                        .put("name", "HEADING-AI-MCP")
+                        .put("protocolVersion", "2024-11-05")
+                        .put("serverRunning", _isRunning.value)
+                        .put("endpoint", "/mcp")
+                        .put("sseEndpoint", "/sse")
+                        .put("pairEndpoint", "/pair")
+                        .toString()
+                    writeHttpResponse(output, 200, "application/json", info)
                 }
 
                 method == "POST" && path == "/mcp" -> {
@@ -266,6 +387,7 @@ class McpServerHost(
             401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
+            413 -> "Payload Too Large"
             429 -> "Too Many Requests"
             else -> "Error"
         }

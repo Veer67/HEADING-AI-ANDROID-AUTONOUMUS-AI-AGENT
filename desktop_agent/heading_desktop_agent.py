@@ -28,6 +28,7 @@ import os
 import platform
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import socket
@@ -89,9 +90,39 @@ READONLY_COMMANDS = {
     "which", "lsb_release", "hostname", "arch", "nproc",
 }
 
+DANGEROUS_FIND_FLAGS = {
+    "-exec", "-execdir", "-ok", "-okdir", "-delete",
+    "-fprint", "-fprintf", "-fls", "-fprint0",
+}
+
+DANGEROUS_GREP_FLAGS = {
+    "--pre", "-f", "--file", "--files-from",
+}
+
 
 def compute_sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def detect_primary_lan_ip() -> str:
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("10.255.255.255", 1))
+            ip = sock.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+        finally:
+            sock.close()
+    except Exception:
+        pass
+    try:
+        resolved = socket.gethostbyname(socket.gethostname())
+        if resolved and not resolved.startswith("127."):
+            return resolved
+    except Exception:
+        pass
+    return "127.0.0.1"
 
 
 class BrowserAutomationAdapter:
@@ -195,35 +226,77 @@ class DesktopAgentState:
         self.lock = threading.Lock()
         # { token_id: { "hash": sha256_hex, "client_name": str, "paired_at": int } }
         self.paired_tokens = {}
+        self.paired_phone = None
         self.audit_log = []
         self.browser_adapter = BrowserAutomationAdapter()
 
         self.active_pin = initial_pin or f"{secrets.randbelow(900000) + 100000}"
         self.pin_expires_at = time.time() + self.pin_ttl_seconds
+        self.failed_pin_attempts = 0
+        self.pair_attempt_windows = {}
 
     def rotate_pin(self) -> str:
         with self.lock:
             self.active_pin = f"{secrets.randbelow(900000) + 100000}"
             self.pin_expires_at = time.time() + self.pin_ttl_seconds
+            self.failed_pin_attempts = 0
             return self.active_pin
 
-    def confirm_pin(self, submitted_pin: str, client_name: str):
-        clean_pin = (submitted_pin or "").strip()
+    def issue_mobile_controlled_token(self, client_name: str = "HEADING Android") -> dict:
+        now = time.time()
         with self.lock:
-            if not self.active_pin or time.time() > self.pin_expires_at:
-                return None, "Pairing PIN has expired or was already consumed."
-            if not hmac.compare_digest(self.active_pin, clean_pin):
-                self._log("pair/confirm", client_name, False, "Invalid PIN attempt")
-                return None, "Invalid pairing PIN."
-
-            # Single-use ephemeral PIN
-            self.active_pin = ""
             raw_token = f"hdt_{secrets.token_urlsafe(32)}"
             token_id = f"tok_{secrets.token_hex(6)}"
             self.paired_tokens[token_id] = {
                 "hash": hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
                 "client_name": (client_name or "HEADING Android")[:64],
-                "paired_at": int(time.time()),
+                "paired_at": int(now),
+            }
+            self._log("pair/mobile-claim", client_name, True, f"Issued token {token_id} for phone-PIN claim")
+            return {"token": raw_token, "token_id": token_id}
+
+    def revoke_all_tokens(self) -> int:
+        with self.lock:
+            count = len(self.paired_tokens)
+            self.paired_tokens.clear()
+            self.paired_phone = None
+            self._log("pair/revoke-all", "Desktop User", True, f"Revoked {count} active token(s)")
+            return count
+
+    def confirm_pin(self, submitted_pin: str, client_name: str, client_ip: str = "unknown"):
+        clean_pin = (submitted_pin or "").strip()
+        now = time.time()
+        with self.lock:
+            ip_key = str(client_ip or "unknown")
+            attempts = [ts for ts in self.pair_attempt_windows.get(ip_key, []) if now - ts < 60.0]
+            if len(attempts) >= 8:
+                self.pair_attempt_windows[ip_key] = attempts
+                self._log("pair/confirm", client_name, False, f"Rate limited {ip_key}")
+                return None, "Too many pairing attempts from this IP. Wait 60 seconds and retry."
+            attempts.append(now)
+            self.pair_attempt_windows[ip_key] = attempts
+
+            if not self.active_pin or now > self.pin_expires_at:
+                return None, "Pairing PIN has expired or was already consumed."
+            if not hmac.compare_digest(self.active_pin, clean_pin):
+                self.failed_pin_attempts += 1
+                if self.failed_pin_attempts >= 5:
+                    self.active_pin = ""
+                    self.failed_pin_attempts = 0
+                    self._log("pair/confirm", client_name, False, "PIN invalidated after 5 failed attempts")
+                    return None, "Invalid pairing PIN. Active PIN invalidated after 5 failed attempts; rotate PIN on desktop."
+                self._log("pair/confirm", client_name, False, "Invalid PIN attempt")
+                return None, "Invalid pairing PIN."
+
+            # Single-use ephemeral PIN
+            self.active_pin = ""
+            self.failed_pin_attempts = 0
+            raw_token = f"hdt_{secrets.token_urlsafe(32)}"
+            token_id = f"tok_{secrets.token_hex(6)}"
+            self.paired_tokens[token_id] = {
+                "hash": hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+                "client_name": (client_name or "HEADING Android")[:64],
+                "paired_at": int(now),
             }
             self._log("pair/confirm", client_name, True, f"Issued token {token_id}")
             return {"token": raw_token, "token_id": token_id}, None
@@ -260,10 +333,13 @@ class DesktopAgentState:
     def resolve_workspace_path(self, rel_path: str):
         if rel_path is None:
             rel_path = ""
-        clean = str(rel_path).strip().lstrip("/\\")
+        raw_str = str(rel_path)
+        if "\x00" in raw_str:
+            return None, "Null byte in path is forbidden."
+        clean = raw_str.strip().lstrip("/\\")
         if not clean:
             return self.workspace_dir, None
-        if os.path.isabs(str(rel_path).strip()):
+        if os.path.isabs(raw_str.strip()):
             return None, "Absolute paths are forbidden; paths must be relative to workspace root."
         candidate = os.path.realpath(os.path.join(self.workspace_dir, clean))
         try:
@@ -554,12 +630,14 @@ def list_system_processes(query: str = "", limit: int = 40) -> tuple:
 
 def classify_terminal_command(command: str) -> dict:
     clean = (command or "").strip()
+    if not clean or "\x00" in clean:
+        return {"blocked": True, "requires_confirmation": False, "is_privileged": False, "risk_tier": "T3", "reason": "Empty or malformed command."}
+
     lower = clean.lower()
-    if not clean:
-        return {"blocked": True, "requires_confirmation": False, "is_privileged": False, "risk_tier": "T3", "reason": "Empty command."}
+    normalized_ws = re.sub(r"\s+", " ", lower)
 
     for pat in PROHIBITED_SHELL_PATTERNS:
-        if pat in lower:
+        if pat in lower or pat in normalized_ws:
             return {
                 "blocked": True,
                 "requires_confirmation": False,
@@ -568,7 +646,9 @@ def classify_terminal_command(command: str) -> dict:
                 "reason": f"Prohibited catastrophic command pattern '{pat}' rejected.",
             }
 
-    if ("| sh" in lower or "| bash" in lower or "|sh" in lower or "|bash" in lower) and ("curl " in lower or "wget " in lower):
+    if ("| sh" in normalized_ws or "| bash" in normalized_ws or "|sh" in normalized_ws or "|bash" in normalized_ws) and (
+        "curl " in normalized_ws or "wget " in normalized_ws
+    ):
         return {
             "blocked": True,
             "requires_confirmation": False,
@@ -577,8 +657,8 @@ def classify_terminal_command(command: str) -> dict:
             "reason": "Piping remote scripts directly to shell is prohibited.",
         }
 
-    is_priv = any(lower.startswith(p) or f" {p}" in lower for p in PRIVILEGED_PREFIXES) or any(
-        sys_dir in lower for sys_dir in ("/etc/", "/boot/", "/usr/", "/sys/", "/proc/", "/root/")
+    is_priv = any(normalized_ws.startswith(p) or f" {p}" in normalized_ws for p in PRIVILEGED_PREFIXES) or any(
+        sys_dir in normalized_ws for sys_dir in ("/etc/", "/boot/", "/usr/", "/sys/", "/proc/", "/root/")
     )
     if is_priv:
         return {
@@ -589,15 +669,40 @@ def classify_terminal_command(command: str) -> dict:
             "reason": "Privileged system command requires explicit confirmation and summary.",
         }
 
-    # Check if purely simple read-only command without shell chaining/redirection
-    has_chaining = any(tok in clean for tok in (";", "&&", "||", ">", ">>", "`", "$(", "|"))
-    first_tok = clean.split()[0].lower() if clean.split() else ""
-    if not has_chaining and first_tok in READONLY_COMMANDS:
+    # Strict T0 read-only check: no newlines, metacharacters, or dangerous sub-flags; parse with shlex for shell=False execution
+    has_chaining = any(
+        tok in clean for tok in (";", "&&", "||", ">", ">>", "<", "<<", "`", "$(", "|", "&", "\n", "\r", "{", "}", "(", ")", "$IFS")
+    )
+    parsed_argv = None
+    if not has_chaining:
+        try:
+            parsed_argv = shlex.split(clean, posix=True)
+        except ValueError:
+            parsed_argv = None
+
+    first_tok = os.path.basename(parsed_argv[0]).lower() if parsed_argv else ""
+    safe_readonly_args = True
+    if parsed_argv and first_tok in READONLY_COMMANDS:
+        for arg in parsed_argv[1:]:
+            low_arg = arg.lower()
+            arg_flag = low_arg.split("=", 1)[0]
+            if ".." in arg or arg.startswith("/"):
+                safe_readonly_args = False
+                break
+            if first_tok == "find" and arg_flag in DANGEROUS_FIND_FLAGS:
+                safe_readonly_args = False
+                break
+            if first_tok == "grep" and (arg_flag in DANGEROUS_GREP_FLAGS or low_arg.startswith("-f")):
+                safe_readonly_args = False
+                break
+
+    if not has_chaining and parsed_argv and first_tok == parsed_argv[0].lower() and first_tok in READONLY_COMMANDS and safe_readonly_args:
         return {
             "blocked": False,
             "requires_confirmation": False,
             "is_privileged": False,
             "risk_tier": "T0",
+            "argv": parsed_argv,
             "reason": "Read-only inspection command permitted.",
         }
 
@@ -619,48 +724,45 @@ def capture_real_screen() -> tuple:
     if session == "headless":
         return False, {"ok": False, "error": "Screen observation unavailable: host has no active GUI display session (DISPLAY/WAYLAND_DISPLAY unset)."}
 
-    tmp_file = os.path.join(tempfile.gettempdir(), f"heading_screen_{os.getpid()}.png")
     try:
-        if session == "wayland" and shutil.which("grim"):
-            subprocess.run(["grim", tmp_file], timeout=5, check=True, capture_output=True)
-        elif session == "x11" and shutil.which("scrot"):
-            subprocess.run(["scrot", "-o", tmp_file], timeout=5, check=True, capture_output=True)
-        elif session == "x11" and shutil.which("import"):
-            subprocess.run(["import", "-window", "root", tmp_file], timeout=5, check=True, capture_output=True)
-        elif session == "windows-desktop":
-            ps_script = (
-                "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
-                "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;"
-                "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
-                "$g=[System.Drawing.Graphics]::FromImage($bmp);"
-                "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
-                f"$bmp.Save('{tmp_file}',[System.Drawing.Imaging.ImageFormat]::Png)"
-            )
-            subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], timeout=8, check=True, capture_output=True)
-        else:
-            return False, {"ok": False, "error": f"Screen capture tool not installed for session '{session}'."}
+        with tempfile.TemporaryDirectory(prefix="heading_scr_") as tmp_dir:
+            tmp_file = os.path.join(tmp_dir, "capture.png")
+            if session == "wayland" and shutil.which("grim"):
+                subprocess.run(["grim", tmp_file], timeout=5, check=True, capture_output=True)
+            elif session == "x11" and shutil.which("scrot"):
+                subprocess.run(["scrot", "-o", tmp_file], timeout=5, check=True, capture_output=True)
+            elif session == "x11" and shutil.which("import"):
+                subprocess.run(["import", "-window", "root", tmp_file], timeout=5, check=True, capture_output=True)
+            elif session == "windows-desktop":
+                ps_script = (
+                    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+                    "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;"
+                    "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
+                    "$g=[System.Drawing.Graphics]::FromImage($bmp);"
+                    "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
+                    "$bmp.Save($env:HEADING_SCR_OUT,[System.Drawing.Imaging.ImageFormat]::Png)"
+                )
+                ps_env = os.environ.copy()
+                ps_env["HEADING_SCR_OUT"] = tmp_file
+                subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], env=ps_env, timeout=8, check=True, capture_output=True)
+            else:
+                return False, {"ok": False, "error": f"Screen capture tool not installed for session '{session}'."}
 
-        if not os.path.exists(tmp_file) or os.path.getsize(tmp_file) == 0:
-            return False, {"ok": False, "error": "Screen capture produced an empty image."}
+            if not os.path.exists(tmp_file) or os.path.getsize(tmp_file) == 0:
+                return False, {"ok": False, "error": "Screen capture produced an empty image."}
 
-        with open(tmp_file, "rb") as f:
-            raw = f.read()
-        return True, {
-            "ok": True,
-            "session": session,
-            "mime_type": "image/png",
-            "bytes": len(raw),
-            "sha256": compute_sha256_bytes(raw),
-            "base64_data": base64.b64encode(raw).decode("ascii"),
-        }
+            with open(tmp_file, "rb") as f:
+                raw = f.read()
+            return True, {
+                "ok": True,
+                "session": session,
+                "mime_type": "image/png",
+                "bytes": len(raw),
+                "sha256": compute_sha256_bytes(raw),
+                "base64_data": base64.b64encode(raw).decode("ascii"),
+            }
     except Exception as exc:
         return False, {"ok": False, "error": f"Screen capture failed: {exc}"}
-    finally:
-        if os.path.exists(tmp_file):
-            try:
-                os.remove(tmp_file)
-            except Exception:
-                pass
 
 
 class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
@@ -682,13 +784,19 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
 
     def _read_json_body(self):
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length > 2 * 1024 * 1024:
-                return None, "Payload too large (max 2MB)"
+            raw_len = self.headers.get("Content-Length", "0")
+            length = int(raw_len)
+        except Exception:
+            return None, 400, "Invalid Content-Length header"
+        if length < 0:
+            return None, 400, "Negative Content-Length header"
+        if length > 2 * 1024 * 1024:
+            return None, 413, "Payload too large (max 2MB)"
+        try:
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8") or "{}"), None
+            return json.loads(raw.decode("utf-8") or "{}"), 200, None
         except Exception as exc:
-            return None, f"Malformed JSON payload: {exc}"
+            return None, 400, f"Malformed JSON payload: {exc}"
 
     def _require_auth(self):
         auth = self.agent_state.authenticate_bearer(self.headers.get("Authorization", ""))
@@ -707,6 +815,7 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
                 "version": VERSION,
                 "device_id": self.agent_state.device_id,
                 "hostname": socket.gethostname(),
+                "lan_ip": detect_primary_lan_ip(),
                 "platform": caps["platform"],
                 "pairing_pin_active": bool(self.agent_state.active_pin and time.time() <= self.agent_state.pin_expires_at),
             })
@@ -755,18 +864,21 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        data, err = self._read_json_body()
+        data, err_code, err = self._read_json_body()
         if err:
-            self._send_json(400, {"error": err})
+            self._send_json(err_code, {"error": err})
             return
 
         if path == "/api/pair/confirm":
+            client_ip = self.client_address[0] if getattr(self, "client_address", None) else "unknown"
             res, pair_err = self.agent_state.confirm_pin(
                 submitted_pin=data.get("pin", ""),
                 client_name=data.get("client_name", "HEADING Android"),
+                client_ip=client_ip,
             )
             if pair_err:
-                self._send_json(403, {"error": pair_err})
+                status = 429 if "Too many pairing attempts" in pair_err else 403
+                self._send_json(status, {"error": pair_err})
                 return
             caps = probe_capabilities(self.agent_state)
             self._send_json(200, {
@@ -789,6 +901,17 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
             target_id = data.get("token_id") or auth["token_id"]
             revoked = self.agent_state.revoke_token(target_id)
             self._send_json(200 if revoked else 404, {"revoked": revoked, "token_id": target_id})
+        elif path == "/api/pair/rotate":
+            new_pin = self.agent_state.rotate_pin()
+            lan_ip = detect_primary_lan_ip()
+            port = self.server.server_address[1]
+            self.agent_state._log("pair/rotate", auth["client_name"], True, "Rotated ephemeral pairing PIN")
+            self._send_json(200, {
+                "ok": True,
+                "pin": new_pin,
+                "expires_in_seconds": self.agent_state.pin_ttl_seconds,
+                "pairing_uri": f"heading-pair://v1?url=http://{lan_ip}:{port}&pin={new_pin}&type=desktop",
+            })
         elif path == "/api/files/list":
             self._handle_files_list(data, auth)
         elif path == "/api/files/read":
@@ -987,7 +1110,11 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
     def _handle_terminal_exec(self, data: dict, auth: dict):
         command = str(data.get("command") or "").strip()
         rel_cwd = str(data.get("cwd") or "").strip()
-        timeout_sec = max(1, min(int(data.get("timeout_seconds", 30)), 120))
+        try:
+            timeout_sec = max(1, min(int(data.get("timeout_seconds", 30)), 120))
+        except (TypeError, ValueError):
+            self._send_json(400, {"ok": False, "error": "Invalid integer 'timeout_seconds'."})
+            return
         resolved_cwd, err = self.agent_state.resolve_workspace_path(rel_cwd)
         if err or not os.path.isdir(resolved_cwd):
             self.agent_state._log("terminal/exec", auth["client_name"], False, err or "Invalid cwd")
@@ -1013,16 +1140,26 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
 
         t0 = time.time()
         try:
-            shell_exe = "/bin/bash" if os.path.exists("/bin/bash") else None
-            proc = subprocess.run(
-                command,
-                shell=True,
-                executable=shell_exe,
-                cwd=resolved_cwd,
-                capture_output=True,
-                text=True,
-                timeout=timeout_sec,
-            )
+            if verdict.get("risk_tier") == "T0" and verdict.get("argv"):
+                proc = subprocess.run(
+                    verdict["argv"],
+                    shell=False,
+                    cwd=resolved_cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                )
+            else:
+                shell_exe = "/bin/bash" if os.path.exists("/bin/bash") else None
+                proc = subprocess.run(
+                    command,
+                    shell=True,
+                    executable=shell_exe,
+                    cwd=resolved_cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                )
             elapsed_ms = int((time.time() - t0) * 1000)
             stdout_cap = (proc.stdout or "")[:32768]
             stderr_cap = (proc.stderr or "")[:16384]
@@ -1035,7 +1172,7 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, {
                 "ok": proc.returncode == 0,
                 "command": command,
-                "cwd": os.path.relpath(resolved_cwd, self.agent_state.workspace_dir).replace("\\", "."),
+                "cwd": os.path.relpath(resolved_cwd, self.agent_state.workspace_dir).replace("\\", "/"),
                 "exit_code": proc.returncode,
                 "stdout": stdout_cap,
                 "stderr": stderr_cap,
@@ -1074,20 +1211,36 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
             return
 
         try:
+            x, y = int(data.get("x", 0)), int(data.get("y", 0))
+        except (TypeError, ValueError):
+            self._send_json(400, {"ok": False, "error": "Invalid integer screen coordinates 'x'/'y'."})
+            return
+
+        try:
             if session == "x11" and shutil.which("xdotool"):
                 if action == "move":
-                    subprocess.run(["xdotool", "mousemove", str(int(data.get("x", 0))), str(int(data.get("y", 0)))], timeout=4, check=True)
+                    subprocess.run(["xdotool", "mousemove", str(x), str(y)], timeout=4, check=True)
                 elif action == "click":
-                    x, y = int(data.get("x", 0)), int(data.get("y", 0))
                     subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", "1"], timeout=4, check=True)
                 elif action == "type":
-                    subprocess.run(["xdotool", "type", "--delay", "12", str(data.get("text", ""))], timeout=10, check=True)
+                    subprocess.run(["xdotool", "type", "--delay", "12", "--", str(data.get("text", ""))], timeout=10, check=True)
                 elif action == "shortcut":
-                    keys = "+".join(data.get("keys", [])) if isinstance(data.get("keys"), list) else str(data.get("keys", ""))
-                    subprocess.run(["xdotool", "key", keys], timeout=4, check=True)
+                    keys = "+".join(str(k) for k in data.get("keys", [])) if isinstance(data.get("keys"), list) else str(data.get("keys", ""))
+                    subprocess.run(["xdotool", "key", "--", keys], timeout=4, check=True)
                 self.agent_state._log("ui/input", auth["client_name"], True, action)
                 self._send_json(200, {"ok": True, "action": action, "backend": "xdotool"})
                 return
+
+            if session == "windows-desktop":
+                ok_win, backend_or_err = _dispatch_windows_ui_input(action, x, y, data)
+                if ok_win:
+                    self.agent_state._log("ui/input", auth["client_name"], True, f"{action} via {backend_or_err}")
+                    self._send_json(200, {"ok": True, "action": action, "backend": backend_or_err})
+                    return
+                code = 501 if "unavailable" in backend_or_err.lower() or "unsupported" in backend_or_err.lower() else 500
+                self._send_json(code, {"ok": False, "error": backend_or_err})
+                return
+
             self._send_json(501, {"ok": False, "error": f"UI input backend unavailable for session '{session}'."})
         except Exception as exc:
             self._send_json(500, {"ok": False, "error": f"UI input failed: {exc}"})
@@ -1179,6 +1332,260 @@ class DesktopAgentHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(503, {"ok": False, "error": f"Local Ollama (127.0.0.1:11434) unavailable: {exc}"})
 
 
+def _dispatch_windows_ui_input(action: str, x: int, y: int, data: dict):
+    import ctypes
+    if not hasattr(ctypes, "windll"):
+        return False, "Win32 user32 input API unavailable on this host."
+    user32 = ctypes.windll.user32
+    if action == "move":
+        user32.SetCursorPos(x, y)
+        return True, "win32_user32"
+    if action == "click":
+        user32.SetCursorPos(x, y)
+        user32.mouse_event(0x0002, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTDOWN
+        user32.mouse_event(0x0004, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTUP
+        return True, "win32_user32"
+    if action == "type":
+        text = str(data.get("text", ""))
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [
+                ("wVk", ctypes.c_ushort),
+                ("wScan", ctypes.c_ushort),
+                ("dwFlags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong),
+                ("dwExtraInfo", ctypes.c_size_t),
+            ]
+        class INPUT_UNION(ctypes.Union):
+            _fields_ = [("ki", KEYBDINPUT)]
+        class INPUT(ctypes.Structure):
+            _fields_ = [("type", ctypes.c_ulong), ("union", INPUT_UNION)]
+
+        for ch in text:
+            code = ord(ch)
+            down = INPUT(type=1, union=INPUT_UNION(ki=KEYBDINPUT(0, code, 0x0004, 0, 0)))
+            up = INPUT(type=1, union=INPUT_UNION(ki=KEYBDINPUT(0, code, 0x0004 | 0x0002, 0, 0)))
+            pair = (INPUT * 2)(down, up)
+            user32.SendInput(2, ctypes.byref(pair), ctypes.sizeof(INPUT))
+        return True, "win32_sendinput"
+    if action == "shortcut":
+        vk_map = {
+            "ctrl": 0x11, "control": 0x11, "alt": 0x12, "shift": 0x10,
+            "enter": 0x0D, "return": 0x0D, "tab": 0x09, "esc": 0x1B, "escape": 0x1B,
+            "backspace": 0x08, "space": 0x20, "win": 0x5B, "super": 0x5B,
+        }
+        raw_keys = data.get("keys")
+        if isinstance(raw_keys, str):
+            parts = [k.strip().lower() for k in raw_keys.split("+") if k.strip()]
+        elif isinstance(raw_keys, list):
+            parts = [str(k).strip().lower() for k in raw_keys if str(k).strip()]
+        else:
+            parts = []
+        vks = []
+        for p in parts:
+            if p in vk_map:
+                vks.append(vk_map[p])
+            elif len(p) == 1 and p.isalnum():
+                vks.append(ord(p.upper()))
+            else:
+                return False, f"Unsupported Windows shortcut key: {p}"
+        if not vks:
+            return False, "No shortcut keys supplied."
+        for vk in vks:
+            user32.keybd_event(vk, 0, 0, 0)
+        for vk in reversed(vks):
+            user32.keybd_event(vk, 0, 0x0002, 0)
+        return True, "win32_keybd_event"
+    return False, f"Unsupported Windows UI input action: {action}"
+
+
+def pair_with_mobile(
+    state: DesktopAgentState,
+    phone_url: str,
+    mobile_pin: str,
+    listen_port: int,
+    advertised_host: str = None,
+):
+    clean_url = (phone_url or "").strip().rstrip("/")
+    parsed = urlparse(clean_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False, "Phone LAN URL must start with http:// or https://", None
+
+    clean_pin = (mobile_pin or "").strip()
+    if not re.fullmatch(r"\d{6}", clean_pin):
+        return False, "Phone PIN must be exactly 6 digits.", None
+
+    if advertised_host and advertised_host not in ("0.0.0.0", "::"):
+        companion_host = advertised_host
+    elif parsed.hostname in ("127.0.0.1", "localhost"):
+        companion_host = "127.0.0.1"
+    else:
+        companion_host = detect_primary_lan_ip()
+
+    companion_url = f"http://{companion_host}:{int(listen_port)}"
+    caps = probe_capabilities(state)
+    issued = state.issue_mobile_controlled_token("HEADING Android")
+    payload = json.dumps({
+        "pin": clean_pin,
+        "device_id": state.device_id,
+        "device_name": socket.gethostname(),
+        "os_name": f"{platform.system()} {platform.release()}".strip(),
+        "session_type": caps["platform"]["session"],
+        "companion_url": companion_url,
+        "desktop_token": issued["token"],
+        "capabilities": caps["capabilities"],
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{clean_url}/pair/desktop-claim",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        if not body.get("ok"):
+            state.revoke_token(issued["token_id"])
+            return False, body.get("error", "Mobile pairing rejected"), None
+
+        claim_meta = {
+            "phone_url": clean_url,
+            "client_id": body.get("clientId", ""),
+            "token": body.get("token", ""),
+            "endpoint_url": body.get("endpointUrl", ""),
+            "resolved_companion_url": body.get("companionUrl", companion_url),
+            "paired_at": int(time.time()),
+        }
+        with state.lock:
+            state.paired_phone = claim_meta
+            state._log("pair/mobile-claim", socket.gethostname(), True, f"Authorized HEADING Phone at {clean_url}")
+        return True, f"Connected & authorized phone control ({claim_meta['resolved_companion_url']})", claim_meta
+    except urllib.error.HTTPError as exc:
+        state.revoke_token(issued["token_id"])
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_msg = json.loads(raw).get("error", f"HTTP {exc.code}")
+        except Exception:
+            err_msg = f"HTTP {exc.code}"
+        state._log("pair/mobile-claim", clean_url, False, err_msg)
+        return False, err_msg, None
+    except Exception as exc:
+        state.revoke_token(issued["token_id"])
+        state._log("pair/mobile-claim", clean_url, False, str(exc))
+        return False, f"Unable to reach phone ({exc})", None
+
+
+def launch_companion_gui(state: DesktopAgentState, display_host: str, bound_port: int, server):
+    try:
+        import tkinter as tk
+        from tkinter import ttk
+    except Exception as exc:
+        print(f"[HeadingDesktopAgent] Tkinter GUI unavailable ({exc}); running headless CLI server.")
+        return False
+
+    try:
+        root = tk.Tk()
+    except Exception as exc:
+        print(f"[HeadingDesktopAgent] No graphical display for Tkinter ({exc}); running headless CLI server.")
+        return False
+
+    bg = "#030B17"
+    card = "#08172B"
+    cyan = "#00E5FF"
+    green = "#29F3A8"
+    red = "#FF4D6D"
+    fg = "#E6F4FF"
+    muted = "#7BA1BF"
+
+    root.title(f"HEADING Desktop Companion v{VERSION} ({platform.system()})")
+    root.geometry("680x560")
+    root.configure(bg=bg)
+
+    header = tk.Frame(root, bg=card, padx=14, pady=12, highlightbackground=cyan, highlightthickness=1)
+    header.pack(fill="x", padx=14, pady=(14, 8))
+    tk.Label(header, text=f"HEADING AI // DESKTOP COMPANION ({platform.system().upper()})", bg=card, fg=cyan, font=("Consolas", 12, "bold")).pack(anchor="w")
+    tk.Label(header, text=f"Companion URL: http://{display_host}:{bound_port}   |   Workspace: {state.workspace_dir}", bg=card, fg=fg, font=("Consolas", 9)).pack(anchor="w", pady=(4, 0))
+    tk.Label(header, text=f"Fallback Desktop PIN: {state.active_pin}   |   Auth: Ephemeral PIN + SHA-256 Bearer (No VNC)", bg=card, fg=muted, font=("Consolas", 9)).pack(anchor="w", pady=(2, 0))
+
+    pair_card = tk.Frame(root, bg=card, padx=14, pady=12, highlightbackground="#1A3A5A", highlightthickness=1)
+    pair_card.pack(fill="x", padx=14, pady=6)
+    tk.Label(pair_card, text="Connect with Phone-Generated 6-Digit PIN", bg=card, fg=cyan, font=("Consolas", 11, "bold")).pack(anchor="w")
+
+    row = tk.Frame(pair_card, bg=card)
+    row.pack(fill="x", pady=(8, 6))
+    tk.Label(row, text="Phone LAN URL:", bg=card, fg=fg, width=15, anchor="w").pack(side="left")
+    url_var = tk.StringVar(value="http://192.168.1.50:8765")
+    tk.Entry(row, textvariable=url_var, bg="#041020", fg=fg, insertbackground=cyan, relief="flat").pack(side="left", fill="x", expand=True, ipady=4)
+
+    row2 = tk.Frame(pair_card, bg=card)
+    row2.pack(fill="x", pady=4)
+    tk.Label(row2, text="6-Digit PIN:", bg=card, fg=fg, width=15, anchor="w").pack(side="left")
+    pin_var = tk.StringVar()
+    tk.Entry(row2, textvariable=pin_var, bg="#041020", fg=green, insertbackground=cyan, font=("Consolas", 12, "bold"), relief="flat", width=12).pack(side="left", ipady=4)
+
+    status_var = tk.StringVar(value="Status: Ready — Generate a 6-digit PIN in HEADING Mobile and enter it above.")
+    status_lbl = tk.Label(pair_card, textvariable=status_var, bg=card, fg=muted, font=("Consolas", 9), wraplength=620, justify="left")
+    status_lbl.pack(anchor="w", pady=(6, 8))
+
+    btn_row = tk.Frame(pair_card, bg=card)
+    btn_row.pack(fill="x")
+
+    def on_connect():
+        status_lbl.config(fg=cyan)
+        status_var.set("Contacting HEADING Mobile...")
+        p_url = url_var.get()
+        p_pin = pin_var.get()
+
+        def worker():
+            ok, msg, _ = pair_with_mobile(state, p_url, p_pin, bound_port, advertised_host=display_host)
+            def update_ui():
+                status_lbl.config(fg=green if ok else red)
+                status_var.set(("CONNECTED: " if ok else "ERROR: ") + msg)
+            root.after(0, update_ui)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def on_revoke():
+        removed = state.revoke_all_tokens()
+        status_lbl.config(fg=red)
+        status_var.set(f"Disconnected: revoked {removed} mobile token(s).")
+
+    tk.Button(btn_row, text="Authorize Phone Control", command=on_connect, bg=cyan, fg="#020812", font=("Consolas", 10, "bold"), relief="flat", padx=12, pady=6).pack(side="left")
+    tk.Button(btn_row, text="Revoke Access", command=on_revoke, bg="#2A1220", fg=red, font=("Consolas", 10, "bold"), relief="flat", padx=12, pady=6).pack(side="left", padx=(10, 0))
+
+    audit_card = tk.Frame(root, bg=card, padx=14, pady=10, highlightbackground="#1A3A5A", highlightthickness=1)
+    audit_card.pack(fill="both", expand=True, padx=14, pady=(6, 14))
+    tk.Label(audit_card, text="Live Risk-Gated Companion Audit Log", bg=card, fg=cyan, font=("Consolas", 10, "bold")).pack(anchor="w", pady=(0, 6))
+    audit_list = tk.Listbox(audit_card, bg="#041020", fg=fg, font=("Consolas", 9), selectbackground="#123052", relief="flat")
+    audit_list.pack(fill="both", expand=True)
+
+    def refresh_audit():
+        with state.lock:
+            entries = list(state.audit_log[:30])
+            phone_meta = state.paired_phone
+        audit_list.delete(0, "end")
+        for item in entries:
+            tag = "ALLOW" if item["allowed"] else "BLOCK"
+            ts_str = time.strftime("%H:%M:%S", time.localtime(item["ts"]))
+            audit_list.insert("end", f"[{ts_str}] [{tag}] {item['action']} ({item['actor']}): {item['note']}")
+        if phone_meta:
+            status_lbl.config(fg=green)
+        root.after(1200, refresh_audit)
+
+    def on_close():
+        try:
+            server.shutdown()
+            server.server_close()
+        except Exception:
+            pass
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    refresh_audit()
+    root.mainloop()
+    return True
+
+
 def create_server(host: str, port: int, state: DesktopAgentState) -> http.server.ThreadingHTTPServer:
     class BoundHandler(DesktopAgentHandler):
         agent_state = state
@@ -1186,27 +1593,69 @@ def create_server(host: str, port: int, state: DesktopAgentState) -> http.server
     return http.server.ThreadingHTTPServer((host, port), BoundHandler)
 
 
-def main():
+def resolve_runtime_options(argv=None, is_frozen=None):
     parser = argparse.ArgumentParser(description="HEADING AI Independent Desktop Agent (Ubuntu & Windows)")
     parser.add_argument("--host", default=None, help="Bind host (default 127.0.0.1 unless --lan is passed)")
     parser.add_argument("--lan", action="store_true", help="Bind 0.0.0.0 for paired LAN Android devices")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Listening port (default 8765)")
     parser.add_argument("--workspace", default=os.path.join(os.path.expanduser("~"), "HeadingWorkspace"), help="Jailed workspace root directory")
-    parser.add_argument("--pin", default=None, help="Optional fixed initial 6-digit pairing PIN (for automated setups)")
+    parser.add_argument("--pin", default=None, help="Optional fixed initial 6-digit pairing PIN (or phone PIN when combined with --pair-mobile)")
     parser.add_argument("--pin-ttl", type=int, default=300, help="Pairing PIN TTL in seconds")
-    args = parser.parse_args()
+    parser.add_argument("--pair-mobile", default=None, help="HEADING Mobile LAN URL to pair using phone-generated 6-digit PIN (e.g. http://192.168.1.50:8765)")
+    parser.add_argument("--mobile-pin", default=None, help="6-digit PIN shown on HEADING Mobile when using --pair-mobile")
+    parser.add_argument("--gui", action="store_true", help="Launch cross-platform Tkinter desktop companion window (Windows/Ubuntu)")
+    parser.add_argument("--desktop-app", action="store_true", help="Desktop app mode: automatically enable GUI companion window and LAN listening")
+    parser.add_argument("--headless", action="store_true", help="Force headless server mode without launching GUI window")
+
+    arg_list = sys.argv[1:] if argv is None else list(argv)
+    args = parser.parse_args(arg_list)
+    frozen = getattr(sys, "frozen", False) if is_frozen is None else bool(is_frozen)
+    auto_desktop = args.desktop_app or (frozen and len(arg_list) == 0)
+
+    if auto_desktop:
+        if args.host is None:
+            args.lan = True
+        if not args.headless:
+            args.gui = True
+
+    if args.headless:
+        args.gui = False
+
+    return args
+
+
+def main(argv=None):
+    args = resolve_runtime_options(argv=argv)
 
     bind_host = args.host or ("0.0.0.0" if args.lan else "127.0.0.1")
-    state = DesktopAgentState(workspace_dir=args.workspace, pin_ttl_seconds=args.pin_ttl, initial_pin=args.pin)
+    desktop_initial_pin = None if args.pair_mobile else args.pin
+    state = DesktopAgentState(workspace_dir=args.workspace, pin_ttl_seconds=args.pin_ttl, initial_pin=desktop_initial_pin)
     server = create_server(bind_host, args.port, state)
+
+    bound_port = server.server_address[1]
+    display_host = detect_primary_lan_ip() if bind_host == "0.0.0.0" else bind_host
+    pairing_uri = f"heading-pair://v1?url=http://{display_host}:{bound_port}&pin={state.active_pin}&type=desktop"
 
     print("=======================================================")
     print(f"  HEADING Desktop Agent v{VERSION} ({platform.system()})")
     print("=======================================================")
-    print(f"  Listen URL:   http://{bind_host}:{server.server_address[1]}")
+    print(f"  Listen URL:   http://{bind_host}:{bound_port}")
+    print(f"  LAN URL:      http://{display_host}:{bound_port}")
     print(f"  Workspace:    {state.workspace_dir}")
-    print(f"  Pairing PIN:  {state.active_pin} (expires in {state.pin_ttl_seconds}s)")
+    print(f"  Desktop PIN:  {state.active_pin} (expires in {state.pin_ttl_seconds}s)")
+    print(f"  Pairing URI:  {pairing_uri}")
     print("=======================================================")
+
+    if args.pair_mobile:
+        submitted_mobile_pin = args.mobile_pin or args.pin or ""
+        ok, msg, _ = pair_with_mobile(state, args.pair_mobile, submitted_mobile_pin, bound_port, advertised_host=display_host)
+        print(f"  [Mobile Claim] {'SUCCESS' if ok else 'FAILED'}: {msg}")
+
+    if args.gui:
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        if launch_companion_gui(state, display_host, bound_port, server):
+            return
 
     try:
         server.serve_forever()

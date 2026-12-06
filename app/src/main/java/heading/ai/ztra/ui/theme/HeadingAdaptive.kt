@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import heading.ai.ztra.data.preferences.MotionIntensity
 
 /**
  * Window width breakpoints aligning with Android Adaptive UI guidelines.
@@ -42,6 +43,7 @@ enum class DevicePerformanceTier {
 @Immutable
 data class HeadingPerformanceProfile(
     val tier: DevicePerformanceTier = DevicePerformanceTier.NORMAL,
+    val motionIntensity: MotionIntensity = MotionIntensity.BALANCED,
     val isLowRamDevice: Boolean = false,
     val totalRamMb: Long = 4096L,
     val enableContinuousRotation: Boolean = true,
@@ -49,7 +51,8 @@ data class HeadingPerformanceProfile(
     val orbDegreeStep: Int = 10,
     val enableMultiLayerGlow: Boolean = true,
     val starCount: Int = 12,
-    val transitionDurationMs: Int = 240
+    val transitionDurationMs: Int = 240,
+    val orbSpeedMultiplier: Float = 1.0f
 )
 
 @Immutable
@@ -175,16 +178,20 @@ fun rememberHeadingLayoutSpec(
  * without manual user configuration, honoring reduced-motion accessibility settings.
  */
 @Composable
-fun rememberHeadingPerformanceProfile(reducedMotion: Boolean): HeadingPerformanceProfile {
+fun rememberHeadingPerformanceProfile(
+    reducedMotion: Boolean,
+    motionIntensity: MotionIntensity = if (reducedMotion) MotionIntensity.LOW else MotionIntensity.BALANCED
+): HeadingPerformanceProfile {
     val context = LocalContext.current
-    return remember(context, reducedMotion) {
-        detectDevicePerformanceProfile(context, reducedMotion)
+    return remember(context, reducedMotion, motionIntensity) {
+        detectDevicePerformanceProfile(context, reducedMotion, motionIntensity)
     }
 }
 
 fun detectDevicePerformanceProfile(
     context: Context,
-    reducedMotion: Boolean
+    reducedMotion: Boolean,
+    motionIntensity: MotionIntensity = if (reducedMotion) MotionIntensity.LOW else MotionIntensity.BALANCED
 ): HeadingPerformanceProfile {
     val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     val memInfo = ActivityManager.MemoryInfo()
@@ -204,12 +211,15 @@ fun detectDevicePerformanceProfile(
         else -> DevicePerformanceTier.NORMAL
     }
 
-    return when (tier) {
+    val effectiveIntensity = if (reducedMotion) MotionIntensity.LOW else motionIntensity
+
+    val base = when (tier) {
         DevicePerformanceTier.LOW -> HeadingPerformanceProfile(
             tier = tier,
+            motionIntensity = effectiveIntensity,
             isLowRamDevice = isLowRam,
             totalRamMb = totalRamMb,
-            enableContinuousRotation = !reducedMotion && !isLowRam,
+            enableContinuousRotation = effectiveIntensity != MotionIntensity.LOW && !isLowRam,
             orbParticleCount = 6,
             orbDegreeStep = 15,
             enableMultiLayerGlow = false,
@@ -218,9 +228,10 @@ fun detectDevicePerformanceProfile(
         )
         DevicePerformanceTier.NORMAL -> HeadingPerformanceProfile(
             tier = tier,
+            motionIntensity = effectiveIntensity,
             isLowRamDevice = isLowRam,
             totalRamMb = totalRamMb,
-            enableContinuousRotation = !reducedMotion,
+            enableContinuousRotation = effectiveIntensity != MotionIntensity.LOW,
             orbParticleCount = 10,
             orbDegreeStep = 10,
             enableMultiLayerGlow = true,
@@ -229,14 +240,40 @@ fun detectDevicePerformanceProfile(
         )
         DevicePerformanceTier.HIGH -> HeadingPerformanceProfile(
             tier = tier,
+            motionIntensity = effectiveIntensity,
             isLowRamDevice = isLowRam,
             totalRamMb = totalRamMb,
-            enableContinuousRotation = !reducedMotion,
+            enableContinuousRotation = effectiveIntensity != MotionIntensity.LOW,
             orbParticleCount = 12,
             orbDegreeStep = 5,
             enableMultiLayerGlow = true,
             starCount = 18,
             transitionDurationMs = 280
         )
+    }
+
+    return when (effectiveIntensity) {
+        MotionIntensity.LOW -> base.copy(
+            enableContinuousRotation = false,
+            orbParticleCount = base.orbParticleCount.coerceAtMost(6),
+            enableMultiLayerGlow = false,
+            starCount = base.starCount.coerceAtMost(6),
+            transitionDurationMs = 120,
+            orbSpeedMultiplier = 0f
+        )
+        MotionIntensity.BALANCED -> base
+        MotionIntensity.HIGH -> if (tier == DevicePerformanceTier.LOW) {
+            base.copy(orbSpeedMultiplier = 1.15f)
+        } else {
+            base.copy(
+                enableContinuousRotation = true,
+                orbParticleCount = 12,
+                orbDegreeStep = 5,
+                enableMultiLayerGlow = true,
+                starCount = 18,
+                transitionDurationMs = 280,
+                orbSpeedMultiplier = 1.35f
+            )
+        }
     }
 }

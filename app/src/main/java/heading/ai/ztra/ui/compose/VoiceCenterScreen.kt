@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,7 @@ fun VoicePersonalityScreen(
     var showProfileDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var testFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var quotaNote by remember(extensions.elevenLabsQuotaLabel) { mutableStateOf(extensions.elevenLabsQuotaLabel) }
 
     Column(
         modifier = Modifier
@@ -98,7 +100,7 @@ fun VoicePersonalityScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         HeadingTopBar(
-            title = "Voice & Audio",
+            title = "Voice Center",
             showBack = true,
             showOrbBadge = false,
             onLeadingClick = onBack,
@@ -115,6 +117,15 @@ fun VoicePersonalityScreen(
             audioLevel = audioLevel,
             onClick = onToggleLiveConversation
         )
+
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = if (isSessionActive) "Tap orb to pause or speak" else "Tap to speak or listen",
+            color = HeadingColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
 
         val voiceStateLabel = when {
             !isSessionActive -> "Idle"
@@ -143,7 +154,7 @@ fun VoicePersonalityScreen(
                 OutlinedButton(
                     onClick = extensions.onStopVoiceSessionExplicit,
                     border = BorderStroke(1.dp, HeadingColors.NeonRed),
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("voice_stop_session_btn")
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("voice_stop_session_btn")
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = "Stop Voice Session", tint = HeadingColors.NeonRed, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -155,59 +166,7 @@ fun VoicePersonalityScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         HeadingResponsiveBody(verticalSpacing = 10.dp, overrideMaxWidth = 760.dp) {
-            // Section 1: Speech Recognition (STT) & Language
-            HudCard(modifier = Modifier.testTag("voice_engine_routing_card")) {
-                Text("Speech Recognition (STT)", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("auto" to "Auto", "vosk_offline" to "Vosk Offline", "android_native" to "Android Speech").forEach { (id, label) ->
-                        FilterChip(
-                            selected = extensions.preferredSttProvider == id,
-                            onClick = { extensions.onChangeSttProvider(id) },
-                            label = { Text(label, fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = HeadingColors.CyanCore.copy(alpha = 0.24f),
-                                selectedLabelColor = HeadingColors.CyanBright,
-                                labelColor = HeadingColors.TextMuted
-                            ),
-                            modifier = Modifier.testTag("stt_provider_chip_$id")
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Text-to-Speech (TTS)", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("auto" to "Auto", "android_native" to "Android Offline", "gemini_live" to "Gemini Live").forEach { (id, label) ->
-                        FilterChip(
-                            selected = extensions.preferredTtsProvider == id,
-                            onClick = { extensions.onChangeTtsProvider(id) },
-                            label = { Text(label, fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = HeadingColors.CyanCore.copy(alpha = 0.24f),
-                                selectedLabelColor = HeadingColors.CyanBright,
-                                labelColor = HeadingColors.TextMuted
-                            ),
-                            modifier = Modifier.testTag("tts_provider_chip_$id")
-                        )
-                    }
-                }
-                if (extensions.voiceCapabilitySummary.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = extensions.voiceCapabilitySummary,
-                        color = HeadingColors.CyanBright,
-                        fontSize = 11.sp,
-                        modifier = Modifier.testTag("voice_capability_summary")
-                    )
-                }
-            }
-
+            // Core Voice Center rows matching Reference Screen 7
             VoiceActionRowCard(
                 icon = Icons.Default.RecordVoiceOver,
                 title = "Voice Profile",
@@ -225,6 +184,46 @@ fun VoicePersonalityScreen(
                 testTag = "voice_center_language_card",
                 onClick = { showLanguageDialog = true }
             )
+
+            HudCard(chamferDp = 12) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        HudSquareIconBadge(icon = Icons.Default.GraphicEq, contentDescription = "Live Conversation", size = 38.dp, iconSize = 19.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text("Live Conversation", color = HeadingColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (isSessionActive) "Gemini Live active" else "Start bidirectional live audio", color = HeadingColors.TextMuted, fontSize = 11.sp)
+                        }
+                    }
+                    Switch(
+                        checked = isSessionActive,
+                        onCheckedChange = { onToggleLiveConversation() },
+                        colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
+                        modifier = Modifier.testTag("voice_live_switch")
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Offline Wake Standby (Hey HEADING)", color = HeadingColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Local Vosk keyword spotter when idle", color = HeadingColors.TextMuted, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = extensions.wakeWordEnabled,
+                        onCheckedChange = extensions.onToggleWakeWord,
+                        colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
+                        modifier = Modifier.testTag("voice_wake_switch")
+                    )
+                }
+            }
 
             // Settings Card matching Panel 5 (Rate, Pitch, Auto-play Responses, Real Test Voice)
             HudCard(modifier = Modifier.testTag("voice_tts_tuning_card")) {
@@ -276,7 +275,7 @@ fun VoicePersonalityScreen(
                         }
                     },
                     border = BorderStroke(1.2.dp, HeadingColors.CyanBright),
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp).testTag("voice_test_btn")
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("voice_test_btn")
                 ) {
                     Icon(Icons.Default.PlayArrow, null, tint = HeadingColors.CyanBright, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -301,42 +300,62 @@ fun VoicePersonalityScreen(
                 }
             }
 
-            HudCard(chamferDp = 12) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            // Section: Speech Recognition (STT) & Text-to-Speech (TTS) Engines + ElevenLabs
+            HudCard(modifier = Modifier.testTag("voice_engine_routing_card")) {
+                Text("Speech Recognition (STT)", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        HudSquareIconBadge(icon = Icons.Default.GraphicEq, contentDescription = "Live Conversation", size = 38.dp, iconSize = 19.dp)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text("Live Conversation", color = HeadingColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (isSessionActive) "Gemini Live active" else "Start bidirectional live audio", color = HeadingColors.TextMuted, fontSize = 11.sp)
-                        }
+                    listOf("auto" to "Auto", "vosk_offline" to "Vosk Offline", "android_native" to "Android Speech").forEach { (id, label) ->
+                        FilterChip(
+                            selected = extensions.preferredSttProvider == id,
+                            onClick = { extensions.onChangeSttProvider(id) },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = HeadingColors.CyanCore.copy(alpha = 0.24f),
+                                selectedLabelColor = HeadingColors.CyanBright,
+                                labelColor = HeadingColors.TextMuted
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("stt_provider_chip_$id")
+                        )
                     }
-                    Switch(
-                        checked = isSessionActive,
-                        onCheckedChange = { onToggleLiveConversation() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
-                        modifier = Modifier.testTag("voice_live_switch")
-                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Text("Text-to-Speech (TTS)", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Offline Wake Standby (Hey HEADING)", color = HeadingColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Local Vosk keyword spotter when idle", color = HeadingColors.TextMuted, fontSize = 11.sp)
+                    listOf("auto" to "Auto", "android_native" to "Android Offline", "gemini_live" to "Gemini Live", "elevenlabs" to "ElevenLabs").forEach { (id, label) ->
+                        FilterChip(
+                            selected = extensions.preferredTtsProvider == id,
+                            onClick = { extensions.onChangeTtsProvider(id) },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = HeadingColors.CyanCore.copy(alpha = 0.24f),
+                                selectedLabelColor = HeadingColors.CyanBright,
+                                labelColor = HeadingColors.TextMuted
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("tts_provider_chip_$id")
+                        )
                     }
-                    Switch(
-                        checked = extensions.wakeWordEnabled,
-                        onCheckedChange = extensions.onToggleWakeWord,
-                        colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
-                        modifier = Modifier.testTag("voice_wake_switch")
+                }
+                if (extensions.preferredTtsProvider == "elevenlabs" || extensions.elevenLabsConfigured) {
+                    VoiceElevenLabsCreditPanel(
+                        extensions = extensions,
+                        quotaNote = quotaNote,
+                        onQuotaNoteChanged = { quotaNote = it }
+                    )
+                }
+                if (extensions.voiceCapabilitySummary.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = extensions.voiceCapabilitySummary,
+                        color = HeadingColors.CyanBright,
+                        fontSize = 11.sp,
+                        modifier = Modifier.testTag("voice_capability_summary")
                     )
                 }
             }
@@ -371,7 +390,8 @@ fun VoicePersonalityScreen(
                                 selectedContainerColor = HeadingColors.CyanCore.copy(alpha = 0.24f),
                                 selectedLabelColor = HeadingColors.CyanBright,
                                 labelColor = HeadingColors.TextMuted
-                            )
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
                 }

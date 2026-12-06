@@ -332,7 +332,7 @@ class AuraAndTaskHudTest {
 
     @Test
     fun taskProgressOverlayAndBannerAndPreferences_behaveSafelyWithoutOverlayPermission() {
-        assertFalse("Milestone 2 HTML UI must remain default", prefs.useComposeUi)
+        assertTrue("Unified Compose Cyber-Jarvis HUD must be primary default", prefs.useComposeUi)
         assertTrue("Task HUD must default enabled", prefs.taskHudEnabled)
         prefs.overlayX = 48
         prefs.overlayY = 190

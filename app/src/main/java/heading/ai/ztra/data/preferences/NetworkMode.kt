@@ -1,6 +1,6 @@
 package heading.ai.ztra.data.preferences
 
-import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URI
 
 /**
@@ -45,15 +45,22 @@ enum class NetworkMode(val label: String, val description: String) {
         }
 
         fun isLanOrLoopbackUrl(urlString: String): Boolean {
-            val host = try {
-                URI(urlString.trim()).host?.lowercase().orEmpty()
+            val uri = try {
+                URI(urlString.trim())
             } catch (_: Exception) {
                 return false
             }
-            if (host.isBlank()) return false
-            if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host.endsWith(".local")) {
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            if (scheme != "http" && scheme != "https") return false
+
+            val rawHost = uri.host?.lowercase()?.trim().orEmpty()
+            val host = rawHost.removePrefix("[").removeSuffix("]").substringBefore("%")
+            if (host.isBlank() || host == "0.0.0.0" || host == "::") return false
+
+            if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1" || host.endsWith(".local")) {
                 return true
             }
+
             val octets = host.split(".")
             if (octets.size == 4 && octets.all { it.toIntOrNull() in 0..255 }) {
                 val a = octets[0].toInt()
@@ -62,10 +69,15 @@ enum class NetworkMode(val label: String, val description: String) {
                 if (a == 172 && b in 16..31) return true
                 if (a == 192 && b == 168) return true
                 if (a == 127) return true
+                return false
             }
+
+            // IPv6 literal inspection only (avoid arbitrary external DNS lookups)
+            if (!host.contains(":")) return false
+            if (host.startsWith("fc") || host.startsWith("fd")) return true
             return try {
-                val addr = Inet4Address.getByName(host)
-                addr.isLoopbackAddress || addr.isSiteLocalAddress
+                val addr = InetAddress.getByName(host)
+                !addr.isAnyLocalAddress && !addr.isLinkLocalAddress && (addr.isLoopbackAddress || addr.isSiteLocalAddress)
             } catch (_: Exception) {
                 false
             }

@@ -94,27 +94,15 @@
   .brand-title { font-size: 0.96rem; font-weight: 800; letter-spacing: 0.12em; color: var(--text); }
   .brand-sub { font-size: 0.68rem; color: var(--cyan-bright); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .net-strip {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px;
-  }
-  .net-chip {
-    min-height: 32px; border-radius: 9px; border: 1px solid rgba(0,184,255,0.22);
-    background: rgba(2,11,21,0.8); color: var(--sub);
-    font-size: 0.67rem; font-weight: 800; cursor: pointer;
-  }
-  .net-chip.active {
-    background: rgba(0, 184, 255, 0.25); border-color: var(--cyan); color: #fff;
-    box-shadow: 0 0 10px rgba(0, 184, 255, 0.3);
-  }
-
   .tabs-bar {
     display: flex; gap: 6px; overflow-x: auto; padding: 10px 4px 4px; scrollbar-width: none;
   }
   .tabs-bar::-webkit-scrollbar { display: none; }
   .tab-btn {
-    flex: 0 0 auto; min-height: 38px; padding: 7px 13px; border-radius: 999px;
+    flex: 0 0 auto; min-height: 44px; padding: 8px 14px; border-radius: 999px;
     border: 1px solid var(--border); background: rgba(6, 19, 32, 0.9);
     color: var(--sub); font-size: 0.72rem; font-weight: 800; cursor: pointer;
+    transition: transform 0.14s var(--ease-fluid), border-color 0.2s ease, background-color 0.2s ease;
   }
   .tab-btn.active {
     background: linear-gradient(135deg, #00B8FF, #0080C0);
@@ -186,7 +174,7 @@
   .row-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
 
   .btn {
-    min-height: 38px; padding: 7px 12px; border-radius: 10px;
+    min-height: 42px; padding: 8px 13px; border-radius: 10px;
     border: 1px solid var(--border); background: rgba(0, 184, 255, 0.12);
     color: var(--cyan-bright); font-size: 0.72rem; font-weight: 800; cursor: pointer;
   }
@@ -196,11 +184,18 @@
   .btn.full { width: 100%; margin-top: 8px; }
   .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
-  .field, .textarea {
-    width: 100%; min-height: 40px; padding: 8px 11px; border-radius: 11px;
-    border: 1px solid rgba(0, 184, 255, 0.3); background: rgba(2, 11, 21, 0.92);
-    color: var(--text); font-size: 0.82rem; margin-top: 6px;
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; pointer-events: none; }
+  .input-group { margin-top: 6px; }
+  .input-label {
+    display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    color: var(--sub); margin-top: 8px; margin-bottom: 3px;
   }
+  .field, .textarea {
+    width: 100%; min-height: 42px; padding: 8px 11px; border-radius: 11px;
+    border: 1px solid rgba(0, 184, 255, 0.3); background: rgba(2, 11, 21, 0.92);
+    color: var(--text); font-size: 0.82rem; margin-top: 4px;
+  }
+  .input-group .field { margin-top: 0; }
   .textarea { min-height: 120px; font-family: monospace; font-size: 0.75rem; line-height: 1.45; resize: vertical; }
 
   .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -212,7 +207,7 @@
     background: rgba(2, 11, 21, 0.85); border: 1px solid rgba(0, 184, 255, 0.18);
   }
   .kv-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
-  .kv-val { font-size: 0.84rem; font-weight: 800; color: var(--text); margin-top: 3px; word-break: break-word; }
+  .kv-val { font-size: 0.84rem; font-weight: 800; color: var(--text); margin-top: 3px; word-break: break-word; font-variant-numeric: tabular-nums; }
 
   .progress-track {
     width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 6px;
@@ -234,6 +229,66 @@
   .saf-files-box {
     margin-top: 8px; padding: 10px; border-radius: 10px;
     background: rgba(2, 11, 21, 0.9); border: 1px solid rgba(0,184,255,0.2);
+  }
+
+  .readiness-strip {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px;
+  }
+  .readiness-pill {
+    padding: 8px 9px; border-radius: 12px;
+    background: rgba(4, 21, 36, 0.85); border: 1px solid var(--border);
+    cursor: pointer; text-align: left; color: var(--text);
+    transition: border-color 0.2s ease, transform 0.14s ease;
+  }
+  .readiness-pill:active { transform: scale(0.97); }
+  .readiness-pill.ok { border-color: rgba(60,230,166,0.45); }
+  .readiness-pill.warn { border-color: rgba(255,184,77,0.45); }
+  .readiness-k { font-size: 0.60rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 800; }
+  .readiness-v { font-size: 0.72rem; font-weight: 800; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .mode-switch {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px;
+  }
+  .mode-btn {
+    min-height: 44px; padding: 8px 10px; border-radius: 12px;
+    border: 1px solid var(--border); background: rgba(2, 11, 21, 0.9);
+    color: var(--sub); font-size: 0.74rem; font-weight: 800; cursor: pointer;
+    text-align: center;
+  }
+  .mode-btn.active {
+    background: linear-gradient(135deg, rgba(0,184,255,0.32), rgba(0,112,175,0.42));
+    border-color: var(--cyan-bright); color: #fff;
+    box-shadow: 0 0 14px rgba(0, 184, 255, 0.22);
+  }
+
+  .pin-banner {
+    margin-top: 10px; padding: 12px; border-radius: 12px;
+    background: rgba(2, 11, 21, 0.94); border: 1px dashed rgba(0, 217, 255, 0.5);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .pin-code {
+    font-family: var(--font-mono); font-size: 1.4rem; font-weight: 900; letter-spacing: 0.28em;
+    color: var(--ok);
+  }
+  .code-box {
+    margin-top: 8px; padding: 9px 11px; border-radius: 10px;
+    background: #020810; border: 1px solid rgba(0,184,255,0.22);
+    font-family: var(--font-mono); font-size: 0.70rem; color: #BEEFFF;
+    word-break: break-all; white-space: pre-wrap;
+  }
+  .scope-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .scope-chip {
+    min-height: 30px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.14); background: rgba(2,11,21,0.85);
+    color: var(--muted); font-size: 0.67rem; font-weight: 800; cursor: pointer;
+  }
+  .scope-chip.granted {
+    border-color: var(--cyan); background: rgba(0,184,255,0.22); color: #fff;
+  }
+  .term-entry {
+    margin-top: 8px; padding: 9px 10px; border-radius: 10px;
+    background: #020810; border: 1px solid rgba(0,184,255,0.2);
+    font-family: var(--font-mono); font-size: 0.71rem; line-height: 1.45;
   }
 
   .modal-overlay {
@@ -258,8 +313,7 @@
   #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
 
   @media (max-width: 400px) {
-    .kv-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; }
-    .net-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kv-grid, .grid-2, .grid-3, .readiness-strip, .mode-switch { grid-template-columns: 1fr; }
   }
   body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::after {
     animation-duration: 0.01ms !important;
@@ -296,12 +350,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
   </div>
-  <div class="net-strip">
-    <button class="net-chip" data-mode="ONLINE_ALLOWED" onclick="setMode('ONLINE_ALLOWED')">ONLINE</button>
-    <button class="net-chip" data-mode="ASK_BEFORE_CLOUD" onclick="setMode('ASK_BEFORE_CLOUD')">ASK FIRST</button>
-    <button class="net-chip" data-mode="LAN_ONLY" onclick="setMode('LAN_ONLY')">LAN ONLY</button>
-    <button class="net-chip" data-mode="OFFLINE_ONLY" onclick="setMode('OFFLINE_ONLY')">OFFLINE</button>
-  </div>
   <div class="tabs-bar" id="tabsBar">
     <button class="tab-btn" data-tab="tools" onclick="switchTab('tools')">Tools</button>
     <button class="tab-btn" data-tab="skills" onclick="switchTab('skills')">Skills</button>
@@ -310,12 +358,14 @@
     <button class="tab-btn" data-tab="tasks" onclick="switchTab('tasks')">Tasks</button>
     <button class="tab-btn" data-tab="memory" onclick="switchTab('memory')">Memory</button>
     <button class="tab-btn" data-tab="device" onclick="switchTab('device')">Device Intel</button>
-    <button class="tab-btn" data-tab="mcp" onclick="switchTab('mcp')">MCP &amp; Desktops</button>
+    <button class="tab-btn" data-tab="mcp" onclick="switchTab('mcp')">Desktop &amp; MCP</button>
     <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">Diagnostics</button>
   </div>
 </header>
 
 <main class="main">
+  <div class="readiness-strip" id="hubReadinessStrip"></div>
+
   <!-- TAB 1: TOOLS, AUTO-CLICKER, VISUAL POINTER & ISOLATED BROWSER -->
   <section class="panel" id="panel-tools">
     <div class="card">
@@ -341,12 +391,24 @@
         <span>Controlled Auto-Clicker</span>
         <span class="badge" id="autoClickerStatusBadge">IDLE</span>
       </div>
-      <div class="muted">Requires Accessibility Service, interval &gt;= 100 ms, bounded repeats (1–100), and explicit confirmation. Permanently blocked in banking/UPI/password screens.</div>
+      <div class="muted">Requires Accessibility Service, interval &gt;= 100 ms, bounded repeats (1–100), and explicit confirmation. Permanently blocked in banking, UPI, and password screens.</div>
       <div class="grid-2" style="margin-top:6px;">
-        <input class="field" id="acX" type="number" value="540" placeholder="Target X (px)"/>
-        <input class="field" id="acY" type="number" value="960" placeholder="Target Y (px)"/>
-        <input class="field" id="acInterval" type="number" value="500" min="100" placeholder="Interval ms (>=100)"/>
-        <input class="field" id="acRepeats" type="number" value="5" min="1" max="100" placeholder="Repeats (1-100)"/>
+        <div class="input-group">
+          <label class="input-label" for="acX">Target X (px)</label>
+          <input class="field" id="acX" type="number" value="540" placeholder="e.g. 540"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="acY">Target Y (px)</label>
+          <input class="field" id="acY" type="number" value="960" placeholder="e.g. 960"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="acInterval">Interval (ms, &gt;= 100)</label>
+          <input class="field" id="acInterval" type="number" value="500" min="100" placeholder="500"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="acRepeats">Max Repeats (1–100)</label>
+          <input class="field" id="acRepeats" type="number" value="5" min="1" max="100" placeholder="5"/>
+        </div>
       </div>
       <label class="check-line">
         <input type="checkbox" id="acConfirmCheck"/>
@@ -363,17 +425,28 @@
 
     <div class="card">
       <div class="card-title">
-        <span>Visual Pointer &amp; Hardware Mouse</span>
+        <span>Automation Pointer &amp; Input Cursor</span>
         <span class="badge" id="pointerBadge">Hidden</span>
       </div>
-      <div class="grid-2">
-        <input class="field" id="ptrX" type="number" value="520" placeholder="Pointer X (px)"/>
-        <input class="field" id="ptrY" type="number" value="880" placeholder="Pointer Y (px)"/>
+      <div class="muted">Live pointer highlights taps, text-field focus, double-taps, and long-presses during UI automation.</div>
+      <div class="grid-2" style="margin-top:4px;">
+        <div class="input-group">
+          <label class="input-label" for="ptrX">Cursor X (px)</label>
+          <input class="field" id="ptrX" type="number" value="520" placeholder="e.g. 520"/>
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="ptrY">Cursor Y (px)</label>
+          <input class="field" id="ptrY" type="number" value="880" placeholder="e.g. 880"/>
+        </div>
       </div>
       <div class="btn-row">
-        <button class="btn primary" onclick="pointerAction('show')">SHOW POINTER</button>
-        <button class="btn" onclick="pointerAction('move')">MOVE POINTER</button>
-        <button class="btn danger" onclick="pointerAction('hide')">HIDE POINTER</button>
+        <button class="btn primary" onclick="pointerAction('show')">SHOW</button>
+        <button class="btn" onclick="pointerAction('move')">MOVE</button>
+        <button class="btn" onclick="pointerAction('tap')">TAP</button>
+        <button class="btn" onclick="pointerAction('focus_type')">TYPE</button>
+        <button class="btn" onclick="pointerAction('double_tap')">DOUBLE TAP</button>
+        <button class="btn" onclick="pointerAction('long_press')">LONG PRESS</button>
+        <button class="btn danger" onclick="pointerAction('hide')">HIDE</button>
       </div>
       <div class="row-meta" id="pointerHardwareInfo" style="margin-top:8px;"></div>
     </div>
@@ -451,7 +524,8 @@
         <span>BYOK ElevenLabs Voice Vault &amp; Consent Cloning</span>
         <span class="badge" id="elevenKeyStatusBadge">Key Missing</span>
       </div>
-      <div class="muted">Requires your own ElevenLabs API key stored strictly in Android Keystore. Notice: ElevenLabs Instant Voice Cloning requires a paid Starter+ plan on your ElevenLabs account.</div>
+      <div class="muted">Uses your own ElevenLabs API key stored strictly in Android Keystore. ElevenLabs Instant Voice Cloning requires a paid Starter+ plan on your account.</div>
+      <label class="input-label" for="elKeyInput">ElevenLabs API Key (xi-api-key)</label>
       <input class="field" id="elKeyInput" type="password" placeholder="Enter your ElevenLabs xi-api-key"/>
       <div class="btn-row">
         <button class="btn primary" onclick="saveElevenKey()">SAVE KEY</button>
@@ -463,11 +537,17 @@
       <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-soft);">
         <div class="row-title" style="font-size:0.80rem;">Enroll Own / Authorized Voice (&gt;= 10s sample)</div>
         <div class="grid-2">
-          <input class="field" id="cloneVoiceName" type="text" placeholder="Voice name (e.g. Veer Studio)"/>
-          <select class="field" id="cloneVoiceLang">
-            <option value="en-US">English (en-US)</option>
-            <option value="hi-IN">Hindi / Hinglish (hi-IN)</option>
-          </select>
+          <div class="input-group">
+            <label class="input-label" for="cloneVoiceName">Voice Display Name</label>
+            <input class="field" id="cloneVoiceName" type="text" placeholder="e.g. Studio Voice"/>
+          </div>
+          <div class="input-group">
+            <label class="input-label" for="cloneVoiceLang">Language</label>
+            <select class="field" id="cloneVoiceLang">
+              <option value="en-US">English (en-US)</option>
+              <option value="hi-IN">Hindi / Hinglish (hi-IN)</option>
+            </select>
+          </div>
         </div>
         <label class="check-line">
           <input type="checkbox" id="cloneConsentCheck"/>
@@ -558,32 +638,105 @@
     </div>
   </section>
 
-  <!-- TAB 8: MCP & DESKTOPS -->
+  <!-- TAB 8: BIDIRECTIONAL DESKTOP PAIRING & MCP HUB -->
   <section class="panel" id="panel-mcp">
-    <div class="card">
-      <div class="card-title"><span>Android Local MCP Hub (LAN)</span><span class="badge" id="mcpStatusBadge">Disabled</span></div>
-      <div class="sub" id="mcpLanInfo"></div>
-      <div class="btn-row">
-        <button class="btn primary" id="mcpToggleBtn" onclick="toggleMcp()">ENABLE MCP HUB</button>
-        <button class="btn" onclick="generatePin()">GENERATE 2-MIN PIN</button>
-      </div>
-      <div id="mcpPinBox" style="margin-top:8px; font-weight:800; color:var(--cyan-bright);"></div>
-      <div id="mcpClientsList" style="margin-top:8px;"></div>
+    <div class="mode-switch">
+      <button class="mode-btn" id="mcpModeDesktopLinkBtn" onclick="setMcpDirection('desktop_link')">
+        Phone &rarr; Desktop Link
+      </button>
+      <button class="mode-btn active" id="mcpModePhoneHostBtn" onclick="setMcpDirection('phone_host')">
+        Desktop AI &rarr; Phone (MCP Host)
+      </button>
     </div>
 
-    <div class="card">
-      <div class="card-title"><span>Pair Independent Desktop Agent (Ubuntu / Windows)</span></div>
-      <div class="muted">
-        Compatible with both Python (<code>python3 desktop_agent/heading_desktop_agent.py --lan</code>) and Node.js TypeScript MCP HTTP (<code>npm --prefix desktop-mcp run start:http</code>). Enter its LAN URL and ephemeral 6-digit PIN below.
+    <!-- DIRECTION 1: DESKTOP AI -> PHONE (ANDROID MCP SERVER) -->
+    <div id="mcpSectionPhoneHost">
+      <div class="card">
+        <div class="card-title">
+          <span>Android Local MCP Host (HTTP + SSE)</span>
+          <span class="badge" id="mcpStatusBadge">Disabled</span>
+        </div>
+        <div class="sub" id="mcpLanInfo"></div>
+        <div class="btn-row">
+          <button class="btn primary" id="mcpStartLanBtn" onclick="startMcpServer('lan')">START LAN (:8765)</button>
+          <button class="btn" id="mcpStartAdbBtn" onclick="startMcpServer('adb')">START USB ADB (127.0.0.1)</button>
+          <button class="btn danger" id="mcpStopServerBtn" onclick="stopMcpServer()">STOP SERVER</button>
+          <button class="btn" id="mcpToggleBtn" onclick="toggleMcp()">ENABLE MCP HUB</button>
+        </div>
+
+        <div class="pin-banner">
+          <div>
+            <div class="kv-label">Ephemeral 2-Minute Pairing PIN</div>
+            <div class="pin-code" id="mcpPinCode">------</div>
+            <div class="row-meta" id="mcpPinCountdown">Generate a 6-digit PIN to pair Cursor, Claude Desktop, or desktop CLI.</div>
+          </div>
+          <button class="btn primary" onclick="generatePin()">GENERATE 6-DIGIT PIN</button>
+        </div>
+
+        <div id="mcpPairingBundleBox" style="margin-top:10px;"></div>
       </div>
-      <input class="field" id="desktopUrlInput" type="url" placeholder="http://192.168.1.50:8765"/>
-      <input class="field" id="desktopPinInput" type="text" placeholder="6-digit Pairing PIN" maxlength="8"/>
-      <button class="btn primary full" onclick="pairDesktop()">PAIR DESKTOP COMPANION</button>
-      <div id="pairedDesktopsList" style="margin-top:10px;"></div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Paired External MCP Clients &amp; Tool Scopes</span>
+          <span class="badge" id="mcpClientCountBadge">0</span>
+        </div>
+        <div class="muted">Grant or revoke per-client Android tool scopes in real time. High-risk actions remain blocked from silent remote execution.</div>
+        <div id="mcpClientsList" style="margin-top:8px;"></div>
+      </div>
     </div>
 
+    <!-- DIRECTION 2: PHONE -> DESKTOP COMPANION & WORKSPACE -->
+    <div id="mcpSectionDesktopLink" style="display:none;">
+      <div class="card">
+        <div class="card-title">
+          <span>Desktop Companion Pairing (Ubuntu / Linux / Windows)</span>
+          <span class="badge" id="ubuntuConnBadge">Not Paired</span>
+        </div>
+        <div class="muted">
+          Start <code>python3 desktop_agent/heading_desktop_agent.py --lan</code> on your computer, then tap <strong>SCAN LAN HOSTS</strong> or enter its <code>heading-pair://v1?...</code> URI or LAN URL + PIN.
+        </div>
+        <label class="input-label" for="desktopUrlInput">Desktop URL or Pairing URI</label>
+        <input class="field" id="desktopUrlInput" type="text" placeholder="heading-pair://v1?url=http://192.168.1.50:8765&amp;pin=123456 or http://..."/>
+        <div class="grid-2" style="align-items:end;">
+          <div class="input-group">
+            <label class="input-label" for="desktopPinInput">6-Digit Pairing PIN</label>
+            <input class="field" id="desktopPinInput" type="text" inputmode="numeric" placeholder="Enter PIN (if not in URI)" maxlength="8"/>
+          </div>
+          <button class="btn" style="min-height:40px;" id="scanLanBtn" onclick="scanLanDesktops()">SCAN LAN HOSTS</button>
+        </div>
+        <button class="btn primary full" onclick="pairDesktop()">PAIR DESKTOP COMPANION</button>
+        <div id="discoveredHostsBox" style="margin-top:10px;"></div>
+        <div id="pairedDesktopsList" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card" id="ubuntuWorkspaceCard">
+        <div class="card-title">
+          <span>Desktop Control Workspace</span>
+          <button class="btn" onclick="refreshUbuntuStatus()">PING HOST</button>
+        </div>
+        <div class="sub" id="ubuntuStatusDetail">Pair a desktop host to monitor live system resources, workspace files, terminal, processes, and apps.</div>
+        <div class="pill-bar" id="ubuntuSubtabBar">
+          <button class="filter-pill active" data-utab="resources" onclick="setUbuntuTab('resources')">Resources</button>
+          <button class="filter-pill" data-utab="files" onclick="setUbuntuTab('files')">Files</button>
+          <button class="filter-pill" data-utab="terminal" onclick="setUbuntuTab('terminal')">Terminal</button>
+          <button class="filter-pill" data-utab="processes" onclick="setUbuntuTab('processes')">Processes</button>
+          <button class="filter-pill" data-utab="apps" onclick="setUbuntuTab('apps')">Apps</button>
+        </div>
+        <div id="ubuntuSubtabBody" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <!-- UNIFIED MCP & DESKTOP SECURITY AUDIT LOG -->
     <div class="card">
-      <div class="card-title"><span>MCP Audit Log</span></div>
+      <div class="card-title">
+        <span>Unified MCP &amp; Desktop Audit Log</span>
+        <div class="pill-bar" style="margin:0;">
+          <button class="filter-pill active" data-audit="ALL" onclick="setAuditFilter('ALL')">All</button>
+          <button class="filter-pill" data-audit="ALLOWED" onclick="setAuditFilter('ALLOWED')">Allowed</button>
+          <button class="filter-pill" data-audit="BLOCKED" onclick="setAuditFilter('BLOCKED')">Blocked</button>
+        </div>
+      </div>
       <div id="mcpAuditList"></div>
     </div>
   </section>
@@ -635,6 +788,22 @@
   </div>
 </div>
 
+<!-- Styled Confirm / Prompt Modal (replaces native browser confirm/prompt) -->
+<div class="modal-overlay" id="hubDialogModal" onclick="if(event.target===this)closeHubDialog()">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="hubDialogTitle">Confirm Action</h3>
+      <button class="btn" onclick="closeHubDialog()">CLOSE</button>
+    </div>
+    <div class="sub" id="hubDialogMessage"></div>
+    <input class="field" id="hubDialogInput" type="text" style="display:none; margin-top:10px;"/>
+    <div class="btn-row" style="justify-content:flex-end; margin-top:12px;">
+      <button class="btn" onclick="closeHubDialog()">CANCEL</button>
+      <button class="btn primary" id="hubDialogConfirmBtn" onclick="submitHubDialog()">CONFIRM</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -654,12 +823,15 @@
   let inspectedWorkspaceId = null;
   let inspectedWorkspaceLabel = '';
   let currentSafFiles = [];
+  let toastTimer = null;
+  let dialogResolveCallback = null;
 
   function showToast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg;
     t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 2600);
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
   }
   window.showToast = showToast;
 
@@ -668,7 +840,8 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function closeModal(id) {
@@ -676,10 +849,51 @@
     if (m) m.classList.remove('open');
   }
 
+  function openConfirmDialog({ title, message, confirmLabel = 'CONFIRM', danger = false, onConfirm }) {
+    dialogResolveCallback = () => { onConfirm && onConfirm(); };
+    document.getElementById('hubDialogTitle').textContent = title || 'Confirm';
+    document.getElementById('hubDialogMessage').textContent = message || '';
+    const inp = document.getElementById('hubDialogInput');
+    inp.style.display = 'none';
+    inp.value = '';
+    const btn = document.getElementById('hubDialogConfirmBtn');
+    btn.textContent = confirmLabel;
+    btn.className = 'btn ' + (danger ? 'danger' : 'primary');
+    document.getElementById('hubDialogModal').classList.add('open');
+  }
+
+  function openPromptDialog({ title, message, initialValue = '', placeholder = '', confirmLabel = 'SAVE', onConfirm }) {
+    dialogResolveCallback = () => {
+      const val = (document.getElementById('hubDialogInput').value || '').trim();
+      onConfirm && onConfirm(val);
+    };
+    document.getElementById('hubDialogTitle').textContent = title || 'Input';
+    document.getElementById('hubDialogMessage').textContent = message || '';
+    const inp = document.getElementById('hubDialogInput');
+    inp.style.display = 'block';
+    inp.value = initialValue;
+    inp.placeholder = placeholder;
+    const btn = document.getElementById('hubDialogConfirmBtn');
+    btn.textContent = confirmLabel;
+    btn.className = 'btn primary';
+    document.getElementById('hubDialogModal').classList.add('open');
+    setTimeout(() => inp.focus(), 60);
+  }
+
+  function closeHubDialog() {
+    dialogResolveCallback = null;
+    closeModal('hubDialogModal');
+  }
+
+  function submitHubDialog() {
+    const cb = dialogResolveCallback;
+    closeHubDialog();
+    if (cb) cb();
+  }
+
   function goBack() { window.HeadingHubBridge && window.HeadingHubBridge.onBackClicked(); }
   function openSettings() { window.HeadingHubBridge && window.HeadingHubBridge.openSettings(); }
   function refreshHub() { window.HeadingHubBridge && window.HeadingHubBridge.refresh(); }
-  function setMode(mode) { window.HeadingHubBridge && window.HeadingHubBridge.setNetworkMode(mode); }
 
   function switchTab(tab) {
     activeTab = tab;
@@ -688,10 +902,11 @@
   }
 
   window.handleAndroidBack = function() {
-    for (const mid of ['toolDetailModal', 'skillEditorModal', 'safPreviewModal']) {
+    for (const mid of ['hubDialogModal', 'toolDetailModal', 'skillEditorModal', 'safPreviewModal']) {
       const m = document.getElementById(mid);
       if (m && m.classList.contains('open')) {
-        m.classList.remove('open');
+        if (mid === 'hubDialogModal') closeHubDialog();
+        else m.classList.remove('open');
         return true;
       }
     }
@@ -703,35 +918,73 @@
     return false;
   };
 
+  let mcpDirection = 'phone_host';
+  let ubuntuSubtab = 'resources';
+  let auditFilter = 'ALL';
+  let showClientConfig = false;
+  let pinCountdownTimer = null;
+
   window.updateHubData = function(jsonStr) {
     try {
       const data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
       const firstInit = !hubData;
       hubData = data;
       document.body.classList.toggle('reduced-motion', !!data.reducedMotion);
-      if (firstInit && data.initialTab) activeTab = data.initialTab;
+      if (firstInit && data.initialTab) {
+        if (data.initialTab === 'desktop') {
+          activeTab = 'mcp';
+          mcpDirection = 'desktop_link';
+        } else {
+          activeTab = data.initialTab;
+        }
+      }
       switchTab(activeTab);
 
       document.getElementById('topProviderLabel').textContent =
-        (data.networkModeLabel || data.networkMode) + ' • ' + data.activeProvider + ' (' + data.activeModel + ')';
+        data.activeProvider + ' (' + data.activeModel + ')';
 
-      document.querySelectorAll('.net-chip').forEach(c => {
-        c.classList.toggle('active', c.getAttribute('data-mode') === data.networkMode);
-      });
-
+      renderOverview(data.overview || {});
       renderTools(data.tools || {}, data.automation || {});
       renderSkills(data.skills || []);
       renderVoice(data.voiceLibrary || {});
       renderOffline(data.offline || {});
+      if (inspectedWorkspaceId && activeTab === 'offline') {
+        inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel);
+      }
       renderTasks(data.tasks || {});
       renderMemoryList();
       renderDevice(data.device || {});
-      renderMcp(data.mcp || {});
+      renderMcp(data.mcp || {}, data.ubuntu || {});
       document.getElementById('diagnosticsPre').textContent = data.diagnostics || 'No diagnostics available';
     } catch (e) {
       console.error(e);
     }
   };
+
+  function renderOverview(ov) {
+    const strip = document.getElementById('hubReadinessStrip');
+    if (!strip) return;
+    const desktopLbl = ov.desktopLatencyMs != null ? `${ov.desktopStatusLabel} (${ov.desktopLatencyMs}ms)` : (ov.desktopStatusLabel || 'Not Paired');
+    const mcpLbl = ov.mcpServerRunning ? `Live :${ov.mcpServerPort}` : (ov.mcpEnabled ? 'Armed' : 'Off');
+    strip.innerHTML = `
+      <button class="readiness-pill ${ov.accessibilityEnabled ? 'ok' : 'warn'}" onclick="switchTab('device')">
+        <div class="readiness-k">Accessibility</div>
+        <div class="readiness-v">${ov.accessibilityEnabled ? 'Ready' : 'Needs Setup'}</div>
+      </button>
+      <button class="readiness-pill ${ov.automationCursorEnabled ? 'ok' : 'warn'}" onclick="switchTab('tools')">
+        <div class="readiness-k">Auto Cursor</div>
+        <div class="readiness-v">${ov.cursorVisible ? esc(ov.cursorActionState) : (ov.automationCursorEnabled ? 'Armed' : 'Disabled')}</div>
+      </button>
+      <button class="readiness-pill ${ov.mcpServerRunning ? 'ok' : ''}" onclick="switchTab('mcp'); setMcpDirection('phone_host');">
+        <div class="readiness-k">MCP Host</div>
+        <div class="readiness-v">${esc(mcpLbl)}</div>
+      </button>
+      <button class="readiness-pill ${ov.desktopStatus === 'CONNECTED' ? 'ok' : ''}" onclick="switchTab('mcp'); setMcpDirection('desktop_link');">
+        <div class="readiness-k">Desktop Link</div>
+        <div class="readiness-v">${esc(desktopLbl)}</div>
+      </button>
+    `;
+  }
 
   // --- TAB 1: TOOLS, AUTO-CLICKER, POINTER & BROWSER ---
   function setToolAccessFilter(mode) {
@@ -761,11 +1014,13 @@
 
     const pt = (autoObj && autoObj.pointer) || {};
     const ptrBadge = document.getElementById('pointerBadge');
-    ptrBadge.textContent = pt.visible ? `Visible (${Math.round(pt.x || 0)}, ${Math.round(pt.y || 0)})` : 'Hidden';
-    ptrBadge.className = 'badge ' + (pt.visible ? 'ok' : '');
+    ptrBadge.textContent = pt.visible
+      ? `${pt.actionState || 'Visible'} (${Math.round(pt.x || 0)}, ${Math.round(pt.y || 0)})`
+      : (pt.cursorEnabled === false ? 'Disabled in Settings' : 'Hidden');
+    ptrBadge.className = 'badge ' + (pt.visible ? 'ok' : (pt.cursorEnabled === false ? 'warn' : ''));
     const hwList = Array.isArray(pt.hardwareDevices) ? pt.hardwareDevices : [];
     document.getElementById('pointerHardwareInfo').textContent =
-      `${pt.mode || ''} • Hardware pointers: ${hwList.length ? hwList.join(', ') : 'None connected'}` +
+      `Cursor Engine: ${pt.cursorEnabled === false ? 'OFF' : 'ON'} • ${pt.mode || ''} • Hardware pointers: ${hwList.length ? hwList.join(', ') : 'None'}` +
       (pt.lastActionNote ? (' • ' + pt.lastActionNote) : '');
 
     const br = (autoObj && autoObj.browser) || {};
@@ -784,7 +1039,7 @@
             <div class="row-title">${esc(t.url)}</div>
             <div class="row-meta">${esc(t.status)} • Tab ${esc(t.tabId)}</div>
           </div>
-          <button class="btn danger" onclick="closeBrowserTab('${esc(t.tabId)}')">CLOSE TAB</button>
+          <button class="btn danger" data-hub-action="closeBrowserTab" data-tab-id="${esc(t.tabId)}">CLOSE TAB</button>
         </div>
       `).join('');
     }
@@ -1010,11 +1265,18 @@ compatibility: Offline & Online
   }
   function duplicateActiveSkill() {
     if (!activeEditingSkillSlug) return;
-    const newName = prompt('Enter name for duplicated skill:', activeEditingSkillSlug + ' Copy');
-    if (newName && newName.trim()) {
-      window.HeadingHubBridge && window.HeadingHubBridge.duplicateSkill(activeEditingSkillSlug, newName.trim());
-      closeModal('skillEditorModal');
-    }
+    openPromptDialog({
+      title: 'Duplicate Skill',
+      message: 'Enter a name for the duplicated SKILL.md:',
+      initialValue: activeEditingSkillSlug + ' Copy',
+      placeholder: 'Skill name',
+      confirmLabel: 'DUPLICATE',
+      onConfirm: (newName) => {
+        if (!newName) { showToast('Enter a skill name'); return; }
+        window.HeadingHubBridge && window.HeadingHubBridge.duplicateSkill(activeEditingSkillSlug, newName);
+        closeModal('skillEditorModal');
+      }
+    });
   }
   function loadSkillVersions() {
     if (!activeEditingSkillSlug) return;
@@ -1048,9 +1310,17 @@ compatibility: Offline & Online
   }
   function deleteActiveSkill() {
     if (!activeEditingSkillSlug) return;
-    if (!confirm('Delete custom skill "' + activeEditingSkillSlug + '"? Built-in skills remain protected.')) return;
-    window.HeadingHubBridge && window.HeadingHubBridge.deleteSkill(activeEditingSkillSlug, true);
-    closeModal('skillEditorModal');
+    const slugToDelete = activeEditingSkillSlug;
+    openConfirmDialog({
+      title: 'Delete Custom Skill',
+      message: `Permanently delete custom skill "${slugToDelete}"? Built-in skills remain protected.`,
+      confirmLabel: 'DELETE SKILL',
+      danger: true,
+      onConfirm: () => {
+        window.HeadingHubBridge && window.HeadingHubBridge.deleteSkill(slugToDelete, true);
+        closeModal('skillEditorModal');
+      }
+    });
   }
   function toggleSkillByIdx(idx) {
     const s = currentSkills[idx];
@@ -1108,8 +1378,8 @@ compatibility: Offline & Online
             <div class="row-meta">${esc(p.notes)}</div>
           </div>
           <div class="btn-row" style="margin:0;">
-            <button class="btn primary" onclick="selectVoice('${esc(p.profileId)}','${esc(p.remoteVoiceId)}','${esc(p.provider)}')">SELECT</button>
-            ${canDelete ? `<button class="btn danger" onclick="deleteVoice('${esc(p.profileId)}')">DELETE</button>` : ''}
+            <button class="btn primary" data-hub-action="selectVoice" data-profile-id="${esc(p.profileId)}" data-remote-id="${esc(p.remoteVoiceId)}" data-provider="${esc(p.provider)}">SELECT</button>
+            ${canDelete ? `<button class="btn danger" data-hub-action="deleteVoice" data-profile-id="${esc(p.profileId)}">DELETE</button>` : ''}
           </div>
         </div>
       `;
@@ -1130,8 +1400,15 @@ compatibility: Offline & Online
   }
   function selectVoice(pid, remoteId, prov) { window.HeadingHubBridge && window.HeadingHubBridge.selectVoiceProfile(pid, remoteId, prov); }
   function deleteVoice(pid) {
-    if (!confirm('Delete this custom voice profile?')) return;
-    window.HeadingHubBridge && window.HeadingHubBridge.deleteVoiceProfile(pid);
+    openConfirmDialog({
+      title: 'Delete Voice Profile',
+      message: 'Remove this custom cloned voice profile from your library?',
+      confirmLabel: 'DELETE',
+      danger: true,
+      onConfirm: () => {
+        window.HeadingHubBridge && window.HeadingHubBridge.deleteVoiceProfile(pid);
+      }
+    });
   }
 
   // --- TAB 4: WAKE RUNTIME & FULL SAF ---
@@ -1159,8 +1436,8 @@ compatibility: Offline & Online
             <div class="row-meta">ID: ${esc(ws.id)}</div>
           </div>
           <div class="btn-row" style="margin:0;">
-            <button class="btn" onclick="inspectSaf('${esc(ws.id)}', '${esc(ws.label)}')">FILES</button>
-            <button class="btn danger" onclick="removeSaf('${esc(ws.id)}')">REVOKE</button>
+            <button class="btn" data-hub-action="inspectSaf" data-ws-id="${esc(ws.id)}" data-ws-label="${esc(ws.label)}">FILES</button>
+            <button class="btn danger" data-hub-action="removeSaf" data-ws-id="${esc(ws.id)}">REVOKE</button>
           </div>
         </div>
       `).join('');
@@ -1214,7 +1491,9 @@ compatibility: Offline & Online
         <input class="field" id="safSearchInput" type="search" value="${esc(q)}" placeholder="Filter files inside workspace…" oninput="inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel, this.value)"/>
         <div style="margin-top:6px;">${filesHtml}</div>
         <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
+          <label class="input-label" for="safWriteName">Filename</label>
           <input class="field" id="safWriteName" type="text" value="heading-note.txt" placeholder="Filename (e.g. notes.txt)"/>
+          <label class="input-label" for="safWriteContent">File Content</label>
           <textarea class="field" id="safWriteContent" rows="2" placeholder="Text to create/edit &amp; verify via SHA-256"></textarea>
           <label class="check-line">
             <input type="checkbox" id="safOverwriteCheck"/>
@@ -1241,18 +1520,31 @@ compatibility: Offline & Online
   function renameSafByIdx(idx) {
     const f = currentSafFiles[idx];
     if (!f) return;
-    const next = prompt('Rename "' + f.name + '" to:', f.name);
-    if (next && next.trim() && next.trim() !== f.name) {
-      window.HeadingHubBridge && window.HeadingHubBridge.renameSafFile(f.uriString, next.trim());
-      setTimeout(() => inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel), 450);
-    }
+    openPromptDialog({
+      title: 'Rename File',
+      message: `Enter a new file name for "${f.name}":`,
+      initialValue: f.name,
+      placeholder: 'New filename',
+      confirmLabel: 'RENAME',
+      onConfirm: (next) => {
+        if (next && next !== f.name) {
+          window.HeadingHubBridge && window.HeadingHubBridge.renameSafFile(f.uriString, next);
+        }
+      }
+    });
   }
   function deleteSafByIdx(idx) {
     const f = currentSafFiles[idx];
     if (!f) return;
-    if (!confirm('Permanently delete "' + f.name + '" from your authorized SAF folder?')) return;
-    window.HeadingHubBridge && window.HeadingHubBridge.deleteSafFile(f.uriString, true);
-    setTimeout(() => inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel), 450);
+    openConfirmDialog({
+      title: 'Delete SAF File',
+      message: `Permanently delete "${f.name}" from your authorized SAF folder?`,
+      confirmLabel: 'DELETE FILE',
+      danger: true,
+      onConfirm: () => {
+        window.HeadingHubBridge && window.HeadingHubBridge.deleteSafFile(f.uriString, true);
+      }
+    });
   }
   function writeSafFile() {
     if (!inspectedWorkspaceId) return;
@@ -1261,7 +1553,6 @@ compatibility: Offline & Online
     const overwrite = !!document.getElementById('safOverwriteCheck').checked;
     if (!name) { showToast('Enter a file name'); return; }
     window.HeadingHubBridge && window.HeadingHubBridge.editSafFile(inspectedWorkspaceId, name, content, overwrite);
-    setTimeout(() => inspectSaf(inspectedWorkspaceId, inspectedWorkspaceLabel), 450);
   }
 
   // --- TAB 5: TASKS ---
@@ -1276,11 +1567,15 @@ compatibility: Offline & Online
     } else {
       badge.textContent = act.status;
       badge.className = 'badge ' + (act.status === 'COMPLETED' ? 'ok' : (act.status === 'BLOCKED' || act.status === 'PAUSED' ? 'warn' : ''));
-      const planHtml = (act.plan || []).map(s => `<div class="row-meta">Plan: ${esc(s)}</div>`).join('');
-      const doneHtml = (act.completedSteps || []).map(s => `<div class="row-meta" style="color:var(--ok);">Done: ${esc(s)}</div>`).join('');
+      const planList = Array.isArray(act.plan) ? act.plan : [];
+      const doneList = Array.isArray(act.completedSteps) ? act.completedSteps : [];
+      const pct = planList.length > 0 ? Math.min(100, Math.round((doneList.length / planList.length) * 100)) : 0;
+      const planHtml = planList.map(s => `<div class="row-meta">Plan: ${esc(s)}</div>`).join('');
+      const doneHtml = doneList.map(s => `<div class="row-meta" style="color:var(--ok);">Done: ${esc(s)}</div>`).join('');
       body.innerHTML = `
         <div class="row-title">${esc(act.goal)}</div>
         <div class="row-meta">Task ID: ${esc(act.taskId)} • Actions: ${act.totalActions} (Failed: ${act.failedActions})</div>
+        ${planList.length > 0 ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ''}
         ${act.blocker ? `<div class="row-meta" style="color:var(--warn);">Blocker: ${esc(act.blocker)}</div>` : ''}
         ${act.lastEvidence ? `<div class="row-meta">Evidence: ${esc(act.lastEvidence)}</div>` : ''}
         <div style="margin-top:6px;">${planHtml}${doneHtml}</div>
@@ -1320,6 +1615,8 @@ compatibility: Offline & Online
   function renderMemoryList() {
     if (!hubData) return;
     const all = hubData.memories || [];
+    const validIds = new Set(all.map(m => m.id));
+    selectedMemoryIds.forEach(id => { if (!validIds.has(id)) selectedMemoryIds.delete(id); });
     const sync = hubData.memorySync || {};
     document.getElementById('memoryCountBadge').textContent = all.length;
     document.getElementById('memorySyncGrid').innerHTML = `
@@ -1329,7 +1626,7 @@ compatibility: Offline & Online
 
     const projects = ['ALL', ...Array.from(new Set(all.map(m => m.projectScope || 'HEADING')))];
     document.getElementById('memoryProjectPills').innerHTML = projects.map(p =>
-      `<button class="filter-pill ${memoryProjectFilter === p ? 'active' : ''}" onclick="setMemoryProject('${esc(p)}')">${esc(p)}</button>`
+      `<button class="filter-pill ${memoryProjectFilter === p ? 'active' : ''}" data-hub-action="setMemoryProject" data-project="${esc(p)}">${esc(p)}</button>`
     ).join('');
 
     const q = (document.getElementById('memorySearchInput').value || '').trim().toLowerCase();
@@ -1369,10 +1666,18 @@ compatibility: Offline & Online
   function deleteMemory(id) { selectedMemoryIds.delete(id); window.HeadingHubBridge && window.HeadingHubBridge.deleteMemory(id); }
   function deleteSelectedMemories() {
     if (selectedMemoryIds.size === 0) { showToast('Select memories using checkboxes first'); return; }
-    if (!confirm('Delete ' + selectedMemoryIds.size + ' selected memory record(s)?')) return;
-    const ids = Array.from(selectedMemoryIds);
-    selectedMemoryIds.clear();
-    window.HeadingHubBridge && window.HeadingHubBridge.deleteMemoriesBatch(JSON.stringify(ids));
+    const count = selectedMemoryIds.size;
+    openConfirmDialog({
+      title: 'Delete Selected Memories',
+      message: `Permanently delete ${count} selected memory record(s)?`,
+      confirmLabel: 'DELETE SELECTED',
+      danger: true,
+      onConfirm: () => {
+        const ids = Array.from(selectedMemoryIds);
+        selectedMemoryIds.clear();
+        window.HeadingHubBridge && window.HeadingHubBridge.deleteMemoriesBatch(JSON.stringify(ids));
+      }
+    });
   }
   function flushMemorySync() { window.HeadingHubBridge && window.HeadingHubBridge.flushMemorySync(); }
   function exportMemories() { window.HeadingHubBridge && window.HeadingHubBridge.exportMemories(); }
@@ -1406,70 +1711,433 @@ compatibility: Offline & Online
   function measurePing() { window.HeadingHubBridge && window.HeadingHubBridge.measurePing(); }
   function openAccessibility() { window.HeadingHubBridge && window.HeadingHubBridge.openAccessibilitySettings(); }
 
-  // --- TAB 8: MCP & DESKTOPS ---
-  function renderMcp(m) {
+  // --- TAB 8: BIDIRECTIONAL DESKTOP PAIRING & MCP HUB ---
+  function setMcpDirection(dir) {
+    mcpDirection = dir;
+    const isHost = dir === 'phone_host';
+    document.getElementById('mcpModePhoneHostBtn').classList.toggle('active', isHost);
+    document.getElementById('mcpModeDesktopLinkBtn').classList.toggle('active', !isHost);
+    document.getElementById('mcpSectionPhoneHost').style.display = isHost ? 'block' : 'none';
+    document.getElementById('mcpSectionDesktopLink').style.display = isHost ? 'none' : 'block';
+  }
+
+  function setUbuntuTab(tab) {
+    ubuntuSubtab = tab;
+    document.querySelectorAll('#ubuntuSubtabBar .filter-pill').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-utab') === tab);
+    });
+    if (hubData) {
+      const u = hubData.ubuntu || {};
+      const hasPaired = ((hubData.mcp && hubData.mcp.desktops) || []).length > 0;
+      if (hasPaired && window.HeadingHubBridge) {
+        if (tab === 'resources' && !u.resources) window.HeadingHubBridge.refreshUbuntuResources();
+        if (tab === 'files' && !u.directory) window.HeadingHubBridge.browseUbuntuDir('');
+        if (tab === 'processes' && (!u.processes || u.processes.length === 0)) window.HeadingHubBridge.refreshUbuntuProcesses('');
+      }
+      renderUbuntuWorkspace(u, hasPaired);
+    }
+  }
+
+  function setAuditFilter(f) {
+    auditFilter = f;
+    document.querySelectorAll('[data-audit]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-audit') === f);
+    });
+    if (hubData) renderUnifiedAudit(hubData.mcp || {}, hubData.ubuntu || {});
+  }
+
+  function startPinCountdown(expiresAtMs) {
+    if (pinCountdownTimer) { clearInterval(pinCountdownTimer); pinCountdownTimer = null; }
+    const el = document.getElementById('mcpPinCountdown');
+    if (!expiresAtMs || expiresAtMs <= Date.now()) {
+      el.textContent = 'Generate a 6-digit PIN to pair Cursor, Claude Desktop, or desktop CLI.';
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+      if (rem <= 0) {
+        el.textContent = 'Pairing PIN expired. Generate a fresh PIN.';
+        document.getElementById('mcpPinCode').textContent = '------';
+        clearInterval(pinCountdownTimer);
+        pinCountdownTimer = null;
+      } else {
+        const mins = Math.floor(rem / 60);
+        const secs = String(rem % 60).padStart(2, '0');
+        el.textContent = `PIN active • expires in ${mins}m ${secs}s`;
+      }
+    };
+    tick();
+    pinCountdownTimer = setInterval(tick, 1000);
+  }
+
+  function renderMcp(m, u) {
+    setMcpDirection(mcpDirection);
     const statusBadge = document.getElementById('mcpStatusBadge');
-    statusBadge.textContent = m.enabled ? 'Enabled' : 'Disabled';
-    statusBadge.className = 'badge ' + (m.enabled ? 'ok' : '');
+    if (m.serverRunning) {
+      statusBadge.textContent = `Listening :${m.serverPort || 8765}`;
+      statusBadge.className = 'badge ok';
+    } else if (m.enabled) {
+      statusBadge.textContent = 'Armed (Stopped)';
+      statusBadge.className = 'badge warn';
+    } else {
+      statusBadge.textContent = 'Disabled';
+      statusBadge.className = 'badge';
+    }
+
     document.getElementById('mcpToggleBtn').textContent = m.enabled ? 'DISABLE MCP HUB' : 'ENABLE MCP HUB';
-    document.getElementById('mcpLanInfo').textContent = 'Device LAN IP: ' + (m.lanIp || 'Unavailable');
-    document.getElementById('mcpPinBox').textContent = m.activePin
-      ? ('Active 2-min Pairing PIN: ' + m.activePin)
-      : 'No active pairing PIN.';
+    document.getElementById('mcpStartLanBtn').disabled = !!m.serverRunning && m.bindAddress === '0.0.0.0';
+    document.getElementById('mcpStartAdbBtn').disabled = !!m.serverRunning && m.bindAddress === '127.0.0.1';
+    document.getElementById('mcpStopServerBtn').disabled = !m.serverRunning;
+
+    const bundle = m.pairingBundle || {};
+    document.getElementById('mcpLanInfo').textContent = m.serverRunning
+      ? `Active endpoint: ${bundle.endpointUrl || ('http://' + (m.lanIp || '127.0.0.1') + ':' + (m.serverPort || 8765) + '/mcp')} (Bind: ${m.bindAddress || '0.0.0.0'})`
+      : `Device LAN IP: ${m.lanIp || 'Unavailable'} • Listener stopped`;
+
+    document.getElementById('mcpPinCode').textContent = m.activePin ? m.activePin : '------';
+    startPinCountdown(m.activePin ? (m.pinExpiresAtMs || 0) : 0);
+
+    document.getElementById('mcpPairingBundleBox').innerHTML = `
+      <div class="btn-row">
+        <button class="btn" onclick="copyBundleField('Pairing URI', 'pairingUri')">COPY PAIRING URI</button>
+        <button class="btn" onclick="copyBundleField('CLI Pair Command', 'cliPairCommand')">COPY CLI PAIR</button>
+        <button class="btn" onclick="copyBundleField('USB ADB Command', 'adbCommand')">COPY ADB CMD</button>
+        <button class="btn" onclick="toggleClientConfig()">${showClientConfig ? 'HIDE CURSOR/CLAUDE JSON' : 'SHOW CURSOR/CLAUDE JSON'}</button>
+      </div>
+      ${showClientConfig ? `
+        <div class="code-box">${esc(bundle.clientConfigSnippet || '')}</div>
+        <button class="btn primary full" onclick="copyBundleField('Cursor/Claude MCP Config', 'clientConfigSnippet')">COPY MCP SERVERS JSON</button>
+      ` : ''}
+    `;
 
     const clients = m.clients || [];
+    const allScopes = Array.isArray(m.configurableScopes) ? m.configurableScopes : ['device_status', 'perceive_screen', 'memory_query', 'file_list', 'browser_read', 'pointer_control', 'cursor_control'];
+    document.getElementById('mcpClientCountBadge').textContent = clients.length;
     document.getElementById('mcpClientsList').innerHTML = clients.length === 0
-      ? '<div class="muted">No MCP clients paired.</div>'
-      : clients.map(c => `
-        <div class="row-item">
-          <div class="row-left"><div class="row-title">${esc(c.clientName)}</div><div class="row-meta">Scopes: ${esc(c.scopes)}</div></div>
-          <button class="btn danger" onclick="revokeMcpClient('${esc(c.clientId)}')">REVOKE</button>
-        </div>
-      `).join('');
+      ? '<div class="muted">No external MCP clients paired yet. Generate a PIN and run the CLI pair command from your desktop.</div>'
+      : clients.map(c => {
+          const granted = new Set(Array.isArray(c.scopesList) ? c.scopesList : []);
+          const seenLabel = c.lastSeenMs ? ('Last active: ' + new Date(c.lastSeenMs).toLocaleTimeString()) : 'No calls yet';
+          return `
+            <div class="row-item" style="flex-direction:column; align-items:stretch;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div class="row-left">
+                  <div class="row-title">${esc(c.clientName)}</div>
+                  <div class="row-meta">${esc(c.clientId)} &bull; ${esc(seenLabel)}</div>
+                </div>
+                <button class="btn danger" data-hub-action="revokeMcpClient" data-client-id="${esc(c.clientId)}">REVOKE</button>
+              </div>
+              <div class="scope-grid">
+                ${allScopes.map(sc => {
+                  const on = granted.has(sc);
+                  return `<button class="scope-chip ${on ? 'granted' : ''}" data-hub-action="toggleClientScope" data-client-id="${esc(c.clientId)}" data-scope="${esc(sc)}" data-granted="${!on}">${on ? '&#10003; ' : ''}${esc(sc)}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    // Direction 2: Desktop Companion Link & Discovery
+    const conn = (u && u.connectionState) || {};
+    const connBadge = document.getElementById('ubuntuConnBadge');
+    connBadge.textContent = conn.label || 'Not Paired';
+    connBadge.className = 'badge ' + (conn.status === 'CONNECTED' ? 'ok' : ((conn.status === 'NOT_PAIRED' || conn.status === 'CONNECTING') ? 'warn' : 'danger'));
+
+    const scanBtn = document.getElementById('scanLanBtn');
+    if (scanBtn) {
+      scanBtn.textContent = (u && u.scanningLan) ? 'SCANNING LAN...' : 'SCAN LAN HOSTS';
+      scanBtn.disabled = !!(u && u.scanningLan);
+    }
+
+    const hosts = (u && u.discoveredHosts) || [];
+    document.getElementById('discoveredHostsBox').innerHTML = hosts.length === 0
+      ? ''
+      : '<div class="kv-label" style="margin-bottom:4px;">Discovered HEADING Desktops on LAN</div>' +
+        hosts.map(h => `
+          <div class="row-item">
+            <div class="row-left">
+              <div class="row-title">${esc(h.name)} <span class="badge ok">${esc(h.via)}</span></div>
+              <div class="row-meta">${esc(h.baseUrl)} &bull; ${esc(h.os)}</div>
+            </div>
+            <button class="btn primary" data-hub-action="selectDiscoveredHost" data-base-url="${esc(h.baseUrl)}">USE HOST</button>
+          </div>
+        `).join('');
 
     const desktops = m.desktops || [];
     document.getElementById('pairedDesktopsList').innerHTML = desktops.length === 0
-      ? '<div class="muted">No Ubuntu or Windows Desktop Agent paired yet.</div>'
-      : desktops.map(d => `
+      ? '<div class="muted">No desktop host paired yet.</div>'
+      : desktops.map(d => {
+          const isActive = conn.activeDeviceId === d.deviceId;
+          return `
+            <div class="row-item">
+              <div class="row-left">
+                <div class="row-title">${esc(d.name)} <span class="badge ${isActive ? 'ok' : ''}">${isActive ? 'ACTIVE' : 'PAIRED'}</span> <span class="badge">${esc(d.os)}</span></div>
+                <div class="row-meta">${esc(d.baseUrl)} &bull; Session: ${esc(d.sessionType)}</div>
+                <div class="btn-row">
+                  ${!isActive ? `<button class="btn primary" data-hub-action="selectUbuntuDevice" data-device-id="${esc(d.deviceId)}">SET ACTIVE</button>` : ''}
+                  <button class="btn" data-hub-action="inspectDesktop" data-device-id="${esc(d.deviceId)}">CAPABILITIES</button>
+                  <button class="btn" data-hub-action="discoverApps" data-device-id="${esc(d.deviceId)}">LOAD APPS</button>
+                  <button class="btn danger" data-hub-action="revokeDesktop" data-device-id="${esc(d.deviceId)}">REVOKE</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    renderUbuntuWorkspace(u || {}, desktops.length > 0);
+    renderUnifiedAudit(m, u || {});
+  }
+
+  function renderUbuntuWorkspace(u, hasPaired) {
+    const conn = u.connectionState || {};
+    document.getElementById('ubuntuStatusDetail').textContent = conn.statusDetail || 'Pair a desktop host to activate workspace telemetry.';
+    const body = document.getElementById('ubuntuSubtabBody');
+    if (!hasPaired) {
+      body.innerHTML = '<div class="muted">Pair an Ubuntu, Linux, or Windows companion above to unlock Resources, Files, Terminal, Processes, and Apps.</div>';
+      return;
+    }
+
+    if (ubuntuSubtab === 'resources') {
+      const r = u.resources;
+      body.innerHTML = `
+        <button class="btn primary" onclick="window.HeadingHubBridge && window.HeadingHubBridge.refreshUbuntuResources()">REFRESH SYSTEM RESOURCES</button>
+        ${!r ? '<div class="muted" style="margin-top:8px;">Tap Refresh to sample live CPU, RAM, disk, and temperature from the paired desktop.</div>' : `
+          <div class="kv-grid" style="margin-top:8px;">
+            <div class="kv-box"><div class="kv-label">Hostname &amp; Distro</div><div class="kv-val">${esc(r.hostname)} &bull; ${esc(r.distro)}</div></div>
+            <div class="kv-box"><div class="kv-label">Kernel &amp; Arch</div><div class="kv-val">${esc(r.kernel)} (${esc(r.arch)})</div></div>
+            <div class="kv-box"><div class="kv-label">CPU (${r.cpuCount} cores)</div><div class="kv-val">Load ${Number(r.load1m || 0).toFixed(2)} / ${Number(r.load5m || 0).toFixed(2)}</div></div>
+            <div class="kv-box"><div class="kv-label">RAM Usage</div><div class="kv-val">${r.memPercent != null ? (Number(r.memPercent).toFixed(1) + '%') : 'N/A'} (${r.memUsedMb || '?'} / ${r.memTotalMb || '?'} MB)</div></div>
+            <div class="kv-box"><div class="kv-label">Disk Usage</div><div class="kv-val">${Number(r.diskUsedGb || 0).toFixed(1)} / ${Number(r.diskTotalGb || 0).toFixed(1)} GB (${Number(r.diskPercent || 0).toFixed(1)}%)</div></div>
+            <div class="kv-box"><div class="kv-label">CPU Thermal</div><div class="kv-val">${r.cpuTempC != null ? (Number(r.cpuTempC).toFixed(1) + ' °C') : 'Unavailable'}</div></div>
+          </div>
+          <div class="row-meta" style="margin-top:6px;">Workspace Root: <code>${esc(r.workspaceDir)}</code></div>
+        `}
+      `;
+    } else if (ubuntuSubtab === 'files') {
+      const dir = u.directory;
+      const curPath = (dir && dir.currentRelPath) || '';
+      const parentPath = curPath.includes('/') ? curPath.substring(0, curPath.lastIndexOf('/')) : '';
+      const items = (dir && dir.items) || [];
+      const opened = u.openedFile;
+      body.innerHTML = `
+        <div class="btn-row" style="margin-top:0;">
+          <button class="btn primary" data-hub-action="browseUbuntuDir" data-path="${esc(curPath)}">LIST WORKSPACE</button>
+          ${curPath ? `<button class="btn" data-hub-action="browseUbuntuDir" data-path="${esc(parentPath)}">UP ONE LEVEL</button>` : ''}
+          ${curPath ? `<button class="btn" data-hub-action="browseUbuntuDir" data-path="">ROOT</button>` : ''}
+        </div>
+        <div class="row-meta" style="margin-top:6px;">Directory: <code>/${esc(curPath)}</code></div>
+        <div style="margin-top:6px;">
+          ${items.length === 0 ? '<div class="muted">No entries loaded yet or folder is empty.</div>' : items.map(it => `
+            <div class="row-item">
+              <div class="row-left">
+                <div class="row-title">${it.isDir ? '[DIR]' : '[FILE]'} ${esc(it.name)}</div>
+                <div class="row-meta">${it.isDir ? 'Directory' : (it.sizeBytes + ' B')} &bull; mode ${esc(it.mode || '---')}</div>
+              </div>
+              <div class="btn-row" style="margin:0;">
+                ${it.isDir
+                  ? `<button class="btn" data-hub-action="browseUbuntuDir" data-path="${esc(it.path)}">OPEN</button>`
+                  : `<button class="btn" data-hub-action="readUbuntuFile" data-path="${esc(it.path)}">READ</button><button class="btn danger" data-hub-action="deleteUbuntuFile" data-path="${esc(it.path)}">DEL</button>`
+                }
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        ${opened ? `
+          <div class="code-box" style="max-height:200px; overflow:auto;"><strong>${esc(opened.path)}</strong> (${opened.sizeBytes}B)\n${esc(opened.content)}</div>
+        ` : ''}
+        <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border-soft);">
+          <div class="kv-label">Write Workspace File (Requires Confirmation)</div>
+          <label class="input-label" for="ubuntuWritePath">Relative File Path</label>
+          <input class="field" id="ubuntuWritePath" type="text" value="${esc(opened ? opened.path : 'notes/heading-note.txt')}" placeholder="Relative file path"/>
+          <label class="input-label" for="ubuntuWriteContent">File Content</label>
+          <textarea class="textarea" id="ubuntuWriteContent" style="min-height:80px;" placeholder="Content to write and SHA-256 verify">${esc(opened ? opened.content : '')}</textarea>
+          <button class="btn primary full" onclick="writeUbuntuFile()">WRITE &amp; VERIFY FILE</button>
+        </div>
+      `;
+    } else if (ubuntuSubtab === 'terminal') {
+      const term = u.terminal || [];
+      body.innerHTML = `
+        <input class="field" id="ubuntuTermCmd" type="text" placeholder="Enter bash command (e.g. ls -la, git status, uname -a)"/>
+        <div class="btn-row">
+          <button class="btn primary" onclick="runUbuntuCmd()">EXECUTE COMMAND</button>
+          <button class="btn" onclick="quickUbuntuCmd('pwd')">pwd</button>
+          <button class="btn" onclick="quickUbuntuCmd('ls -la')">ls -la</button>
+          <button class="btn" onclick="quickUbuntuCmd('free -m')">free -m</button>
+          <button class="btn" onclick="quickUbuntuCmd('df -h')">df -h</button>
+        </div>
+        <div style="margin-top:8px;">
+          ${term.length === 0 ? '<div class="muted">No commands run yet. High-risk or privileged commands prompt on-device confirmation first.</div>' : term.map(t => `
+            <div class="term-entry">
+              <div><span class="badge ${t.isError ? 'danger' : 'ok'}">${esc(t.riskBadge || 'T0')}</span> <strong>$ ${esc(t.command)}</strong> <span class="muted">(exit ${t.exitCode}, ${t.durationMs}ms)</span></div>
+              ${t.stdout ? `<pre style="margin:6px 0 0; white-space:pre-wrap; color:#BFEFFF;">${esc(t.stdout)}</pre>` : ''}
+              ${t.stderr ? `<pre style="margin:6px 0 0; white-space:pre-wrap; color:#FF9EB0;">${esc(t.stderr)}</pre>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (ubuntuSubtab === 'processes') {
+      const procs = u.processes || [];
+      body.innerHTML = `
+        <div class="grid-2" style="align-items:end;">
+          <div class="input-group">
+            <label class="input-label" for="ubuntuProcQuery">Filter Process</label>
+            <input class="field" id="ubuntuProcQuery" type="search" placeholder="e.g. python, node"/>
+          </div>
+          <button class="btn primary" style="min-height:40px;" onclick="refreshUbuntuProcs()">REFRESH PROCESSES</button>
+        </div>
+        <div style="margin-top:8px;">
+          ${procs.length === 0 ? '<div class="muted">Tap Refresh Processes to inspect live PIDs on your desktop.</div>' : procs.slice(0, 25).map(p => `
+            <div class="row-item">
+              <div class="row-left">
+                <div class="row-title">PID ${p.pid} &bull; ${esc(p.user)}</div>
+                <div class="row-meta">CPU ${Number(p.cpuPercent || 0).toFixed(1)}% &bull; MEM ${Number(p.memPercent || 0).toFixed(1)}% &bull; ${esc(p.command)}</div>
+              </div>
+              <div class="btn-row" style="margin:0;">
+                <button class="btn" data-hub-action="signalUbuntuProc" data-pid="${Number(p.pid) || 0}" data-sig="SIGTERM">TERM</button>
+                <button class="btn danger" data-hub-action="signalUbuntuProc" data-pid="${Number(p.pid) || 0}" data-sig="SIGKILL">KILL</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (ubuntuSubtab === 'apps') {
+      const apps = u.apps || [];
+      const activeId = conn.activeDeviceId || '';
+      body.innerHTML = `
+        <button class="btn primary" data-hub-action="discoverApps" data-device-id="${esc(activeId)}">LOAD INSTALLED DESKTOP APPS</button>
+        <div style="margin-top:8px;">
+          ${apps.length === 0 ? '<div class="muted">Tap Load Installed Desktop Apps to query desktop entries on your host.</div>' : apps.slice(0, 40).map(a => `
+            <div class="row-item">
+              <div class="row-left">
+                <div class="row-title">${esc(a.name)}</div>
+                <div class="row-meta">${esc(a.source || 'desktop')} &bull; ${esc(a.exec || a.path || '')}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+  }
+
+  function renderUnifiedAudit(m, u) {
+    const mcpEvents = (m.audit || []).map(a => ({
+      ts: a.timestampMs || 0,
+      title: `${a.toolOrMethod} (${a.allowed ? 'ALLOWED' : 'BLOCKED'})`,
+      meta: `MCP • ${a.clientName} • ${a.summary}`,
+      allowed: !!a.allowed
+    }));
+    const ubuntuEvents = (u.audit || []).map(a => {
+      const isOk = a.outcome === 'EXECUTED' || a.outcome === 'ALLOWED';
+      return {
+        ts: a.timestampMs || 0,
+        title: `[${a.riskTier}${a.isPrivileged ? '•PRIV' : ''}] ${a.toolId} (${a.outcome})`,
+        meta: `Desktop • ${a.target} • ${a.detail}`,
+        allowed: isOk
+      };
+    });
+    const merged = [...mcpEvents, ...ubuntuEvents]
+      .sort((a, b) => b.ts - a.ts)
+      .filter(item => {
+        if (auditFilter === 'ALLOWED') return item.allowed;
+        if (auditFilter === 'BLOCKED') return !item.allowed;
+        return true;
+      });
+    document.getElementById('mcpAuditList').innerHTML = merged.length === 0
+      ? '<div class="muted">No matching MCP or desktop audit events recorded.</div>'
+      : merged.slice(0, 30).map(ev => `
         <div class="row-item">
           <div class="row-left">
-            <div class="row-title">${esc(d.name)} <span class="badge ok">${esc(d.os)}</span></div>
-            <div class="row-meta">${esc(d.baseUrl)} • Session: ${esc(d.sessionType)}</div>
-            <div class="btn-row">
-              <button class="btn" onclick="inspectDesktop('${esc(d.deviceId)}')">CAPABILITIES</button>
-              <button class="btn" onclick="discoverApps('${esc(d.deviceId)}')">APPS</button>
-              <button class="btn danger" onclick="revokeDesktop('${esc(d.deviceId)}')">REVOKE</button>
-            </div>
+            <div class="row-title">${esc(ev.title)}</div>
+            <div class="row-meta">${esc(ev.meta)}</div>
           </div>
+          <span class="badge ${ev.allowed ? 'ok' : 'danger'}">${ev.allowed ? 'ALLOW' : 'BLOCK'}</span>
         </div>
       `).join('');
-
-    const audit = m.audit || [];
-    document.getElementById('mcpAuditList').innerHTML = audit.length === 0
-      ? '<div class="muted">No MCP audit events recorded.</div>'
-      : audit.map(a => `
-        <div class="row-item"><div class="row-left">
-          <div class="row-title">${esc(a.toolOrMethod)} (${a.allowed ? 'ALLOWED' : 'DENIED'})</div>
-          <div class="row-meta">${esc(a.clientName)} • ${esc(a.summary)}</div>
-        </div></div>
-      `).join('');
   }
+
   function toggleMcp() {
     const next = !(hubData && hubData.mcp && hubData.mcp.enabled);
     window.HeadingHubBridge && window.HeadingHubBridge.toggleMcp(next);
   }
+  function startMcpServer(bindMode) { window.HeadingHubBridge && window.HeadingHubBridge.startMcpServer(bindMode); }
+  function stopMcpServer() { window.HeadingHubBridge && window.HeadingHubBridge.stopMcpServer(); }
   function generatePin() { window.HeadingHubBridge && window.HeadingHubBridge.generateMcpPin(); }
   function revokeMcpClient(id) { window.HeadingHubBridge && window.HeadingHubBridge.revokeMcpClient(id); }
+  function toggleClientScope(clientId, scope, granted) { window.HeadingHubBridge && window.HeadingHubBridge.setMcpClientScope(clientId, scope, granted); }
+  function toggleClientConfig() { showClientConfig = !showClientConfig; if (hubData) renderMcp(hubData.mcp || {}, hubData.ubuntu || {}); }
+  function copyBundleField(label, field) {
+    const bundle = (hubData && hubData.mcp && hubData.mcp.pairingBundle) || {};
+    const val = bundle[field];
+    if (!val) { showToast('Enable MCP Host first'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.copyHubText(label, String(val));
+  }
+
+  function scanLanDesktops() { window.HeadingHubBridge && window.HeadingHubBridge.scanLanDesktops(); }
+  function selectDiscoveredHost(url) {
+    document.getElementById('desktopUrlInput').value = url;
+    document.getElementById('desktopPinInput').focus();
+    showToast('Selected host ' + url + ' — enter 6-digit PIN');
+  }
   function pairDesktop() {
     const url = document.getElementById('desktopUrlInput').value.trim();
     const pin = document.getElementById('desktopPinInput').value.trim();
-    if (!url || !pin) { showToast('Enter desktop URL and 6-digit PIN'); return; }
-    window.HeadingHubBridge && window.HeadingHubBridge.pairDesktop(url, pin);
+    if (!url) { showToast('Enter desktop URL or heading-pair:// URI'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.pairDesktopSmart(url, pin);
   }
+  function selectUbuntuDevice(id) { window.HeadingHubBridge && window.HeadingHubBridge.selectUbuntuDevice(id); }
+  function refreshUbuntuStatus() { window.HeadingHubBridge && window.HeadingHubBridge.refreshUbuntuStatus(); }
+  function browseUbuntuDir(path) { window.HeadingHubBridge && window.HeadingHubBridge.browseUbuntuDir(path || ''); }
+  function readUbuntuFile(path) { window.HeadingHubBridge && window.HeadingHubBridge.readUbuntuFile(path); }
+  function writeUbuntuFile() {
+    const p = (document.getElementById('ubuntuWritePath')?.value || '').trim();
+    const c = document.getElementById('ubuntuWriteContent')?.value || '';
+    if (!p) { showToast('Enter workspace file path'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.writeUbuntuFile(p, c);
+  }
+  function deleteUbuntuFile(path) { window.HeadingHubBridge && window.HeadingHubBridge.deleteUbuntuFile(path); }
+  function runUbuntuCmd() {
+    const cmd = (document.getElementById('ubuntuTermCmd')?.value || '').trim();
+    if (!cmd) { showToast('Enter command to execute'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.execUbuntuTerminal(cmd, '');
+  }
+  function quickUbuntuCmd(cmd) { window.HeadingHubBridge && window.HeadingHubBridge.execUbuntuTerminal(cmd, ''); }
+  function refreshUbuntuProcs() {
+    const q = (document.getElementById('ubuntuProcQuery')?.value || '').trim();
+    window.HeadingHubBridge && window.HeadingHubBridge.refreshUbuntuProcesses(q);
+  }
+  function signalUbuntuProc(pid, sig) { window.HeadingHubBridge && window.HeadingHubBridge.signalUbuntuProcess(pid, sig); }
   function inspectDesktop(id) { window.HeadingHubBridge && window.HeadingHubBridge.fetchDesktopCapabilities(id); }
-  function discoverApps(id) { window.HeadingHubBridge && window.HeadingHubBridge.discoverDesktopApps(id); }
+  function discoverApps(id) {
+    if (!id) { showToast('No active desktop host selected'); return; }
+    window.HeadingHubBridge && window.HeadingHubBridge.discoverDesktopApps(id);
+  }
   function revokeDesktop(id) { window.HeadingHubBridge && window.HeadingHubBridge.revokeDesktop(id); }
   function copyDiagnostics() { window.HeadingHubBridge && window.HeadingHubBridge.copyDiagnostics(); }
+
+  document.addEventListener('click', function(ev) {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-hub-action]') : null;
+    if (!el) return;
+    const action = el.getAttribute('data-hub-action');
+    switch (action) {
+      case 'closeBrowserTab': closeBrowserTab(el.getAttribute('data-tab-id') || ''); break;
+      case 'selectVoice': selectVoice(el.getAttribute('data-profile-id') || '', el.getAttribute('data-remote-id') || '', el.getAttribute('data-provider') || ''); break;
+      case 'deleteVoice': deleteVoice(el.getAttribute('data-profile-id') || ''); break;
+      case 'inspectSaf': inspectSaf(el.getAttribute('data-ws-id') || '', el.getAttribute('data-ws-label') || ''); break;
+      case 'removeSaf': removeSaf(el.getAttribute('data-ws-id') || ''); break;
+      case 'setMemoryProject': setMemoryProject(el.getAttribute('data-project') || 'ALL'); break;
+      case 'revokeMcpClient': revokeMcpClient(el.getAttribute('data-client-id') || ''); break;
+      case 'toggleClientScope': toggleClientScope(el.getAttribute('data-client-id') || '', el.getAttribute('data-scope') || '', el.getAttribute('data-granted') === 'true'); break;
+      case 'selectDiscoveredHost': selectDiscoveredHost(el.getAttribute('data-base-url') || ''); break;
+      case 'selectUbuntuDevice': selectUbuntuDevice(el.getAttribute('data-device-id') || ''); break;
+      case 'inspectDesktop': inspectDesktop(el.getAttribute('data-device-id') || ''); break;
+      case 'discoverApps': discoverApps(el.getAttribute('data-device-id') || ''); break;
+      case 'revokeDesktop': revokeDesktop(el.getAttribute('data-device-id') || ''); break;
+      case 'browseUbuntuDir': browseUbuntuDir(el.getAttribute('data-path') || ''); break;
+      case 'readUbuntuFile': readUbuntuFile(el.getAttribute('data-path') || ''); break;
+      case 'deleteUbuntuFile': deleteUbuntuFile(el.getAttribute('data-path') || ''); break;
+      case 'signalUbuntuProc': signalUbuntuProc(Number(el.getAttribute('data-pid') || 0), el.getAttribute('data-sig') || 'SIGTERM'); break;
+    }
+  });
 </script>
 </body>
 </html>

@@ -14,9 +14,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SkillVersionEntity::class,
         ToolExecutionLogEntity::class,
         VoiceProfileEntity::class,
-        TaskReportEntity::class
+        TaskReportEntity::class,
+        BrowserBookmarkEntity::class,
+        BrowserHistoryEntity::class,
+        LocalModelEntity::class,
+        UsageRecordEntity::class,
+        ScreenSessionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MemoryDatabase : RoomDatabase() {
@@ -26,6 +31,11 @@ abstract class MemoryDatabase : RoomDatabase() {
     abstract fun toolExecutionLogDao(): ToolExecutionLogDao
     abstract fun voiceProfileDao(): VoiceProfileDao
     abstract fun taskReportDao(): TaskReportDao
+    abstract fun browserBookmarkDao(): BrowserBookmarkDao
+    abstract fun browserHistoryDao(): BrowserHistoryDao
+    abstract fun localModelDao(): LocalModelDao
+    abstract fun usageRecordDao(): UsageRecordDao
+    abstract fun screenSessionDao(): ScreenSessionDao
 
     companion object {
         private const val DATABASE_NAME = "heading_memory.db"
@@ -139,6 +149,82 @@ abstract class MemoryDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Additive migration from schema v3 -> v4 adding Browser bookmarks/history,
+         * On-Device Local Models catalog/state, Provider Usage tracking, and Screen Sessions.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS browser_bookmarks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        url TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        createdAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS browser_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        url TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        visitedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS local_models (
+                        modelId TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL,
+                        repoId TEXT NOT NULL,
+                        fileName TEXT NOT NULL,
+                        downloadUrl TEXT NOT NULL,
+                        localPath TEXT NOT NULL,
+                        expectedSizeBytes INTEGER NOT NULL,
+                        downloadedBytes INTEGER NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        minRamMb INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        backendPreference TEXT NOT NULL,
+                        updatedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS usage_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        providerId TEXT NOT NULL,
+                        modelId TEXT NOT NULL,
+                        operationType TEXT NOT NULL,
+                        tokensOrNeurons INTEGER NOT NULL,
+                        estimatedCostUsd REAL,
+                        latencyMs INTEGER NOT NULL,
+                        success INTEGER NOT NULL,
+                        timestampMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS screen_sessions (
+                        sessionId TEXT NOT NULL PRIMARY KEY,
+                        startedAtMs INTEGER NOT NULL,
+                        endedAtMs INTEGER NOT NULL,
+                        framesScanned INTEGER NOT NULL,
+                        ocrBlocksCount INTEGER NOT NULL,
+                        providerId TEXT NOT NULL,
+                        stoppedByUser INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): MemoryDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -146,7 +232,7 @@ abstract class MemoryDatabase : RoomDatabase() {
                     MemoryDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

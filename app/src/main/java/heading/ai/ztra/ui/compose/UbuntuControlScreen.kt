@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import heading.ai.ztra.mcp.LanDesktopDiscovery
 import heading.ai.ztra.mcp.PairedDesktopDevice
 import heading.ai.ztra.mcp.PendingUbuntuAction
 import heading.ai.ztra.mcp.UbuntuAuditEntry
@@ -83,11 +84,11 @@ fun UbuntuConnectionStatusPill(
     val accent = ubuntuStatusAccent(connectionState.status)
     val label = when (connectionState.status) {
         UbuntuLinkStatus.CONNECTED -> "UBUNTU • ${connectionState.latencyMs ?: 0}ms"
-        UbuntuLinkStatus.CONNECTING -> "UBUNTU • CONNECTING"
-        UbuntuLinkStatus.NOT_PAIRED -> "UBUNTU • NOT PAIRED"
-        UbuntuLinkStatus.AUTH_ERROR -> "UBUNTU • AUTH ERROR"
-        UbuntuLinkStatus.BLOCKED_BY_NETWORK_MODE -> "UBUNTU • OFFLINE BLOCKED"
-        UbuntuLinkStatus.UNREACHABLE -> "UBUNTU • UNREACHABLE"
+        UbuntuLinkStatus.CONNECTING -> "PC LINK • CONNECTING"
+        UbuntuLinkStatus.NOT_PAIRED -> "PC LINK • TAP TO PAIR"
+        UbuntuLinkStatus.AUTH_ERROR -> "PC LINK • PIN EXPIRED"
+        UbuntuLinkStatus.BLOCKED_BY_NETWORK_MODE -> "PC LINK • OFFLINE MODE"
+        UbuntuLinkStatus.UNREACHABLE -> "PC LINK • OFFLINE"
     }
 
     val pill: @Composable (Modifier) -> Unit = { pillMod ->
@@ -154,6 +155,7 @@ fun UbuntuControlScreen(
     onSignalProcess: (UbuntuProcessInfo, String) -> Unit,
     onBack: () -> Unit,
     onOpenVoiceOverlay: () -> Unit,
+    extensions: HeadingAppExtensions = HeadingAppExtensions(),
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -170,7 +172,7 @@ fun UbuntuControlScreen(
             .padding(bottom = 22.dp)
     ) {
         HeadingTopBar(
-            subtitle = "UBUNTU SYSTEM AGENT",
+            subtitle = "DESKTOP AGENT (WINDOWS & UBUNTU)",
             showBack = true,
             onLeadingClick = onBack,
             onOrbClick = onOpenVoiceOverlay
@@ -215,24 +217,49 @@ fun UbuntuControlScreen(
             }
 
             if (showPairingPanel) {
+                UbuntuMobilePinPairingCard(
+                    lanIp = extensions.mcpLanIp,
+                    serverRunning = extensions.mcpServerRunning,
+                    serverPort = extensions.mcpServerPort,
+                    activePin = extensions.mcpActivePin,
+                    onGenerateMobilePin = extensions.onGenerateMobilePairPin
+                )
+
+                UbuntuDiscoveryAndPayloadCard(
+                    discoveredHosts = extensions.discoveredDesktopHosts,
+                    isScanning = extensions.isScanningLanDesktops,
+                    onScanLan = extensions.onScanLanDesktops,
+                    onSelectDiscoveredHost = { host ->
+                        hostUrlInput = host.baseUrl
+                        showPairingPanel = true
+                    },
+                    onPairPayload = { raw ->
+                        val parsed = LanDesktopDiscovery.parsePairingPayload(raw)
+                        if (parsed != null) {
+                            hostUrlInput = parsed.url
+                            if (parsed.pin.length == 6) pinInput = parsed.pin
+                        }
+                        extensions.onPairDesktopPayload(raw)
+                    }
+                )
+
                 HudCard(modifier = Modifier.testTag("ubuntu_pair_card")) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Key, contentDescription = null, tint = HeadingColors.CyanGlow, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Pair Ubuntu Companion Daemon", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Connect by IP & 6-Digit PIN", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Run on Ubuntu: python3 desktop_agent/heading_desktop_agent.py --lan",
+                        "Open HEADING Desktop on your Windows or Ubuntu PC and enter its Wi-Fi URL and PIN below.",
                         color = HeadingColors.TextMuted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontSize = 11.5.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = hostUrlInput,
                         onValueChange = { hostUrlInput = it },
-                        label = { Text("Ubuntu Agent LAN URL") },
+                        label = { Text("Desktop Wi-Fi URL") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = HeadingColors.CyanGlow,
@@ -246,7 +273,7 @@ fun UbuntuControlScreen(
                     OutlinedTextField(
                         value = pinInput,
                         onValueChange = { if (it.length <= 6) pinInput = it },
-                        label = { Text("6-Digit Ephemeral PIN") },
+                        label = { Text("6-Digit PIN") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = HeadingColors.CyanGlow,
@@ -263,7 +290,7 @@ fun UbuntuControlScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = HeadingColors.CyanCore),
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("ubuntu_pair_submit_btn")
                     ) {
-                        Text(if (busyAction) "Pairing..." else "Pair Ubuntu Companion", color = HeadingColors.VoidBackground, fontWeight = FontWeight.Bold)
+                        Text(if (busyAction) "Connecting..." else "Connect PC", color = HeadingColors.VoidBackground, fontWeight = FontWeight.Bold)
                     }
 
                     if (pairedDevices.isNotEmpty()) {

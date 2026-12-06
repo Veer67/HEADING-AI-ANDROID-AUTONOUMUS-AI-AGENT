@@ -36,6 +36,9 @@ export const ALLOWLISTED_INFO_COMMANDS = new Set<string>([
 ]);
 
 export function resolveWithinWorkspaceJail(workspaceRoot: string, requestedPath: string): string {
+  if (requestedPath.includes("\0")) {
+    throw new Error("Security boundary violation: null byte in path is forbidden.");
+  }
   const rootReal = fs.realpathSync(path.resolve(workspaceRoot));
   const candidate = path.resolve(rootReal, requestedPath || ".");
   const relative = path.relative(rootReal, candidate);
@@ -97,23 +100,32 @@ export class DesktopAuthManager {
   private readonly clients = new Map<string, PairedDesktopClient>();
   private readonly callWindows = new Map<string, number[]>();
   private activePin: { code: string; expiresAtMs: number } | null = null;
+  private failedPinAttempts = 0;
   private readonly maxCallsPer10s = 40;
 
   issuePairingPin(ttlMs = 120_000): { pin: string; expiresAtMs: number } {
     const code = String(crypto.randomInt(100000, 999999));
     const expiresAtMs = Date.now() + ttlMs;
     this.activePin = { code, expiresAtMs };
+    this.failedPinAttempts = 0;
     return { pin: code, expiresAtMs };
   }
 
   pairWithPin(clientName: string, submittedPin: string, scopes: string[]): { clientId: string; token: string } {
     if (!this.activePin || Date.now() > this.activePin.expiresAtMs) {
       this.activePin = null;
+      this.failedPinAttempts = 0;
       throw new Error("No active pairing PIN or PIN expired.");
     }
     const a = Buffer.from(this.activePin.code, "utf8");
     const b = Buffer.from(submittedPin.trim(), "utf8");
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      this.failedPinAttempts += 1;
+      if (this.failedPinAttempts >= 5) {
+        this.activePin = null;
+        this.failedPinAttempts = 0;
+        throw new Error("Invalid pairing PIN. Active PIN invalidated after 5 failed attempts.");
+      }
       throw new Error("Invalid pairing PIN.");
     }
     const clientId = `mcp-${crypto.randomBytes(4).toString("hex")}`;
@@ -128,6 +140,7 @@ export class DesktopAuthManager {
       revoked: false
     });
     this.activePin = null;
+    this.failedPinAttempts = 0;
     return { clientId, token };
   }
 

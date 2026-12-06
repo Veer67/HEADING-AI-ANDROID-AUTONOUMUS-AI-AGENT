@@ -1,0 +1,96 @@
+name: Build Desktop Companions (Windows .exe & Linux App)
+
+on:
+  push:
+    paths:
+      - 'desktop_agent/**'
+      - 'heading_desktop_apps/**'
+      - '.github/workflows/desktop-companions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-companions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-exe:
+    name: Build Windows .exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run Desktop Companion unit tests
+        run: python -m unittest discover -s desktop_agent/tests -v
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build HEADINGDesktopCompanion.exe
+        run: |
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --windowed `
+            --name HEADINGDesktopCompanion `
+            --distpath heading_desktop_apps/windows `
+            desktop_agent/heading_desktop_agent.py
+
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEADING-Windows-EXE
+          path: heading_desktop_apps/windows/HEADINGDesktopCompanion.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  build-linux-app:
+    name: Build Linux Standalone App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Tkinter & PyInstaller
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+          python3 -m pip install --upgrade pip pyinstaller
+
+      - name: Run Desktop Companion unit tests
+        run: python3 -m unittest discover -s desktop_agent/tests -v
+
+      - name: Build HEADINGDesktopCompanion Linux ELF
+        run: |
+          python3 -m PyInstaller \
+            --noconfirm \
+            --clean \
+            --onefile \
+            --name HEADINGDesktopCompanion \
+            --distpath heading_desktop_apps/linux \
+            desktop_agent/heading_desktop_agent.py
+          chmod +x heading_desktop_apps/linux/HEADINGDesktopCompanion
+
+      - name: Upload Linux app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEADING-Linux-App
+          path: heading_desktop_apps/linux/HEADINGDesktopCompanion
+          if-no-files-found: error
+          retention-days: 30

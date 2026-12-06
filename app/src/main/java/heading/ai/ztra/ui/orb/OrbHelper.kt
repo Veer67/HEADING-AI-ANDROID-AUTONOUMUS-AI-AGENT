@@ -26,6 +26,7 @@ class OrbHelper(
         fun onHistoryClicked()
         fun onChatClicked()
         fun onScreenShareClicked()
+        fun onDesktopClicked()
         fun onHubClicked(initialTab: String = "tools")
     }
 
@@ -80,6 +81,11 @@ class OrbHelper(
             @JavascriptInterface
             fun onScreenShareClicked() {
                 webView.post { listener?.onScreenShareClicked() }
+            }
+
+            @JavascriptInterface
+            fun onDesktopClicked() {
+                webView.post { listener?.onDesktopClicked() }
             }
 
             @JavascriptInterface

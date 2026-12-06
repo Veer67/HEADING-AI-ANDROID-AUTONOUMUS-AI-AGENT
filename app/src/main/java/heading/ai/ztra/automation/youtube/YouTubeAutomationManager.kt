@@ -117,8 +117,11 @@ class YouTubeAutomationManager(
     private fun searchFirstVideoId(query: String, apiKey: String): String? {
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=$encoded&key=$apiKey"
-            val request = Request.Builder().url(url).build()
+            val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=$encoded"
+            val request = Request.Builder()
+                .url(url)
+                .header("X-Goog-Api-Key", apiKey)
+                .build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "YouTube API call failed: code=${response.code}")
@@ -250,8 +253,11 @@ class YouTubeAutomationManager(
         }
 
         try {
-            val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=test&key=$key"
-            val request = Request.Builder().url(url).build()
+            val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=test"
+            val request = Request.Builder()
+                .url(url)
+                .header("X-Goog-Api-Key", key)
+                .build()
             httpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     Pair(true, "Key is valid and active!")

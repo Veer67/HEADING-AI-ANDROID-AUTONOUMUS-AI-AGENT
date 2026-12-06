@@ -53,25 +53,42 @@ object HeadingColors {
 
 object HeadingBrushes {
     val PrimaryCtaGradient: Brush
-        get() = Brush.horizontalGradient(
-            colors = listOf(HeadingColors.CyanDeep, HeadingColors.CyanCore, HeadingColors.CyanGlow)
-        )
+        get() = if (HeadingThemeRegistry.activeStyle == HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL) {
+            Brush.horizontalGradient(
+                colors = listOf(HeadingColors.CyanDeep, HeadingColors.CyanCore)
+            )
+        } else {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    HeadingColors.CyanDeep,
+                    HeadingColors.CyanCore,
+                    HeadingColors.CyanGlow,
+                    HeadingColors.CyanCore
+                )
+            )
+        }
 
     val CardBackgroundGradient: Brush
-        get() = Brush.verticalGradient(
-            colors = listOf(
-                HeadingColors.SurfaceElevated.copy(alpha = 0.90f),
-                HeadingColors.SurfaceCard.copy(alpha = 0.94f),
-                HeadingColors.DeepNavy.copy(alpha = 0.96f)
+        get() = if (HeadingThemeRegistry.activeStyle == HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL) {
+            Brush.verticalGradient(
+                colors = listOf(HeadingColors.SurfaceCard, HeadingColors.SurfaceCard)
             )
-        )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    HeadingColors.SurfaceElevated.copy(alpha = 0.94f),
+                    HeadingColors.SurfaceCard.copy(alpha = 0.96f),
+                    HeadingColors.DeepNavy.copy(alpha = 0.98f)
+                )
+            )
+        }
 
     val HudBorderGradient: Brush
         get() = Brush.linearGradient(
             colors = listOf(
                 HeadingColors.CyanBright,
                 HeadingColors.CyanCore,
-                HeadingColors.CyanDeep.copy(alpha = 0.85f),
+                HeadingColors.CyanDeep.copy(alpha = 0.88f),
                 HeadingColors.CyanGlow
             )
         )
@@ -86,11 +103,6 @@ object HeadingBrushes {
         )
 }
 
-/**
- * Adaptive HUD panel corner shape:
- * - 45-degree chamfered octagonal HUD in Cybernetic JARVIS / Quantum Matrix styles
- * - Smooth frosted glass curves in Arc Reactor Tactical / Obsidian Neural styles
- */
 fun HeadingHudShape(chamferDp: Dp = 12.dp): CornerBasedShape =
     if (HeadingThemeRegistry.activeStyle.useCutCorners) {
         val sized = if (HeadingThemeRegistry.activeStyle == HeadingUiStyle.QUANTUM_EMERALD_PRO) {
@@ -101,7 +113,7 @@ fun HeadingHudShape(chamferDp: Dp = 12.dp): CornerBasedShape =
         CutCornerShape(sized)
     } else {
         val radius = if (HeadingThemeRegistry.activeStyle == HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL) {
-            (chamferDp.value * 1.45f).coerceAtLeast(10f).dp
+            (chamferDp.value * 1.15f).coerceAtLeast(10f).dp
         } else {
             (chamferDp.value * 1.18f).coerceAtLeast(9f).dp
         }
@@ -147,7 +159,7 @@ private fun buildTypography(p: HeadingColorPalette) = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
-        letterSpacing = 1.sp,
+        letterSpacing = 0.2.sp,
         color = p.textPrimary
     ),
     headlineSmall = TextStyle(
@@ -155,7 +167,7 @@ private fun buildTypography(p: HeadingColorPalette) = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        letterSpacing = 0.8.sp,
+        letterSpacing = 0.1.sp,
         color = p.textPrimary
     ),
     titleMedium = TextStyle(
@@ -181,17 +193,17 @@ private fun buildTypography(p: HeadingColorPalette) = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = DisplayFont,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 0.6.sp,
         color = p.cyanBright
     )
 )
 
 @Composable
 fun HeadingMaterialTheme(
-    uiStyle: HeadingUiStyle = HeadingUiStyle.CYBER_JARVIS_HUD,
+    uiStyle: HeadingUiStyle = HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL,
     content: @Composable () -> Unit
 ) {
     HeadingThemeRegistry.applyStyle(uiStyle)
@@ -202,7 +214,7 @@ fun HeadingMaterialTheme(
         Shapes(
             small = HeadingHudShape(8.dp),
             medium = HeadingHudShape(12.dp),
-            large = HeadingHudShape(16.dp)
+            large = HeadingHudShape(14.dp)
         )
     }
 

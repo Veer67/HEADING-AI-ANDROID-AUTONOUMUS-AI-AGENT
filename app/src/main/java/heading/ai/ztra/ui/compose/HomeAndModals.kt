@@ -122,21 +122,21 @@ fun HomeDashboardScreen(
                     onClick = onOpenMenu,
                     modifier = Modifier.size(48.dp).testTag("top_menu_button")
                 ) {
-                    Icon(Icons.Default.Menu, contentDescription = "Open Control Center Hub", tint = HeadingColors.CyanBright)
+                    Icon(Icons.Default.Menu, contentDescription = "Open navigation menu", tint = HeadingColors.CyanBright)
                 }
-                HeadingBrandLogoMark(size = 32.dp)
+                HeadingBrandLogoMark(size = 30.dp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = "HEADING AI",
                         color = HeadingColors.TextPrimary,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.3.sp,
                         maxLines = 1
                     )
                     Text(
-                        text = "Your Intelligent Assistant",
+                        text = "Personal AI Operating System",
                         color = HeadingColors.TextMuted,
                         fontSize = 10.sp,
                         maxLines = 1,
@@ -201,9 +201,20 @@ fun HomeDashboardScreen(
                     ) {
                         UbuntuConnectionStatusPill(
                             connectionState = ubuntuConnectionState,
-                            onClick = { onNavigate(HeadingScreen.UBUNTU_CONTROL) },
+                            onClick = { onNavigate(HeadingScreen.DESKTOP_CONNECTION) },
                             testTag = "home_ubuntu_status_pill"
                         )
+                        Surface(
+                            onClick = { onNavigate(HeadingScreen.HUB) },
+                            color = HeadingColors.SurfaceCard,
+                            border = BorderStroke(1.dp, HeadingColors.BorderCyan),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("home_control_hub_pill")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text("Control Hub", color = HeadingColors.CyanGlow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         if (uiStyle == HeadingUiStyle.ARC_REACTOR_TACTICAL || uiStyle == HeadingUiStyle.QUANTUM_EMERALD_PRO) {
                             Surface(
                                 color = HeadingColors.TelemetryGold.copy(alpha = 0.14f),
@@ -219,6 +230,15 @@ fun HomeDashboardScreen(
                                 )
                             }
                         }
+                    }
+
+                    if (isSessionActive) {
+                        HomeActiveStatusCard(
+                            isOnline = isOnline,
+                            isSessionActive = true,
+                            activeProviderLabel = activeProviderLabel,
+                            onClick = onOpenVoiceAssistant
+                        )
                     }
 
                     if (isScreenSharing) {
@@ -242,6 +262,8 @@ fun HomeDashboardScreen(
                             HomeHeroOrbStage(
                                 isOnline = isOnline,
                                 isSessionActive = isSessionActive,
+                                isScreenSharing = isScreenSharing,
+                                isToolExecuting = hasActiveTask,
                                 hasOrbError = hasOrbError,
                                 conversationState = conversationState,
                                 audioLevel = audioLevel,
@@ -257,12 +279,9 @@ fun HomeDashboardScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             HomeWelcomeBanner(displayUser = displayUser, onClick = { onNavigate(HeadingScreen.CHAT) })
-                            HeadingAudioWaveformStrip(audioLevel = audioLevel, active = isSessionActive, reducedMotion = reducedMotion, height = 28.dp)
-                            HomeQuickActionRow(
-                                onOpenChat = { onNavigate(HeadingScreen.CHAT) },
-                                onStartMic = onOpenVoiceOverlay,
-                                onOpenVoiceScreen = onOpenVoiceAssistant
-                            )
+                            if (isSessionActive) {
+                                HeadingAudioWaveformStrip(audioLevel = audioLevel, active = true, reducedMotion = reducedMotion, height = 26.dp)
+                            }
                             HomeQuickTileCluster(
                                 isSessionActive = isSessionActive,
                                 hasActiveTask = hasActiveTask,
@@ -292,6 +311,8 @@ fun HomeDashboardScreen(
                         HomeHeroOrbStage(
                             isOnline = isOnline,
                             isSessionActive = isSessionActive,
+                            isScreenSharing = isScreenSharing,
+                            isToolExecuting = hasActiveTask,
                             hasOrbError = hasOrbError,
                             conversationState = conversationState,
                             audioLevel = audioLevel,
@@ -302,18 +323,14 @@ fun HomeDashboardScreen(
 
                         HomeWelcomeBanner(displayUser = displayUser, onClick = { onNavigate(HeadingScreen.CHAT) })
 
-                        HeadingAudioWaveformStrip(
-                            audioLevel = audioLevel,
-                            active = isSessionActive,
-                            reducedMotion = reducedMotion,
-                            height = 28.dp
-                        )
-
-                        HomeQuickActionRow(
-                            onOpenChat = { onNavigate(HeadingScreen.CHAT) },
-                            onStartMic = onOpenVoiceOverlay,
-                            onOpenVoiceScreen = onOpenVoiceAssistant
-                        )
+                        if (isSessionActive) {
+                            HeadingAudioWaveformStrip(
+                                audioLevel = audioLevel,
+                                active = true,
+                                reducedMotion = reducedMotion,
+                                height = 26.dp
+                            )
+                        }
 
                         HomeQuickTileCluster(
                             isSessionActive = isSessionActive,
@@ -331,13 +348,6 @@ fun HomeDashboardScreen(
                             onSubmit = { prompt -> homeInput = ""; onSubmitHomeInput(prompt) },
                             onEmptySubmit = { onNavigate(HeadingScreen.CHAT) }
                         )
-
-                        HomeActiveStatusCard(
-                            isOnline = isOnline,
-                            isSessionActive = isSessionActive,
-                            activeProviderLabel = activeProviderLabel,
-                            onClick = onOpenVoiceAssistant
-                        )
                     }
                 }
             }
@@ -349,6 +359,8 @@ fun HomeDashboardScreen(
 private fun HomeHeroOrbStage(
     isOnline: Boolean,
     isSessionActive: Boolean,
+    isScreenSharing: Boolean,
+    isToolExecuting: Boolean,
     hasOrbError: Boolean,
     conversationState: ConversationState,
     audioLevel: Float,
@@ -388,12 +400,16 @@ private fun HomeHeroOrbStage(
                 Text(
                     text = when {
                         hasOrbError -> "ERROR"
+                        isScreenSharing -> "SCREEN"
+                        isToolExecuting -> "TOOLS"
                         isSessionActive -> conversationState.displayName
                         isOnline -> "READY"
                         else -> "STANDBY"
                     },
                     color = when {
                         hasOrbError -> HeadingColors.NeonRed
+                        isScreenSharing -> HeadingColors.CyanBright
+                        isToolExecuting -> HeadingColors.TelemetryGold
                         isSessionActive -> HeadingColors.CyanBright
                         isOnline -> HeadingColors.CyanGlow
                         else -> HeadingColors.TelemetryGold
@@ -407,6 +423,8 @@ private fun HomeHeroOrbStage(
             audioLevel = audioLevel,
             isOnline = isOnline || isSessionActive,
             hasError = hasOrbError,
+            isScreenSharing = isScreenSharing,
+            isToolExecuting = isToolExecuting,
             reducedMotion = reducedMotion,
             size = orbSize,
             onClick = onOrbClick,

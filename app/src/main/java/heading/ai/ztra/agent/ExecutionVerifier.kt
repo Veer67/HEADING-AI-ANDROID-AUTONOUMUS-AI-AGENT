@@ -66,27 +66,55 @@ class ExecutionVerifier(
             }
 
             "launch_app" -> {
-                delay(450)
-                val (pkgAfter, sigAfter) = observeCurrentSignature()
                 val expected = step.args.optString("packageName", "").ifBlank { step.args.optString("appName", "") }
-                val transitioned = pkgAfter != null &&
-                    (pkgAfter.contains(expected, ignoreCase = true) || sigAfter != previousSignature)
-                val liveServiceUnavailable = HeadingAccessibilityService.instance == null
+                val liveService = HeadingAccessibilityService.instance
+                if (liveService == null) {
+                    val (pkgAfter, sigAfter) = observeCurrentSignature()
+                    return VerificationResult(
+                        verified = dispatchResult.verified || (pkgAfter != null && sigAfter != previousSignature),
+                        observationSummary = PiiRedactor.redact(dispatchResult.outputSummary),
+                        foregroundPackage = pkgAfter ?: dispatchResult.targetPackage,
+                        screenSignature = sigAfter,
+                        reason = if (dispatchResult.verified) {
+                            "Launch intent accepted; Accessibility unavailable to confirm foreground package."
+                        } else {
+                            "Launch intent dispatched ($expected)."
+                        }
+                    )
+                }
+
+                // Poll quickly for foreground package/UI transition instead of blocking a fixed 450ms
+                var pkgAfter: String? = null
+                var sigAfter = previousSignature
+                var transitioned = false
+                for (attempt in 0 until 5) {
+                    delay(if (attempt == 0) 75L else 70L)
+                    val (p, s) = observeCurrentSignature()
+                    pkgAfter = p
+                    sigAfter = s
+                    transitioned = p != null && (p.contains(expected, ignoreCase = true) || s != previousSignature)
+                    if (transitioned) break
+                }
+
                 VerificationResult(
-                    verified = transitioned || (dispatchResult.verified && liveServiceUnavailable),
+                    verified = transitioned,
                     observationSummary = PiiRedactor.redact(dispatchResult.outputSummary),
                     foregroundPackage = pkgAfter ?: dispatchResult.targetPackage,
                     screenSignature = sigAfter,
-                    reason = when {
-                        transitioned -> "Verified foreground transition to ${pkgAfter ?: expected}"
-                        liveServiceUnavailable -> "Launch intent accepted; Accessibility unavailable to confirm foreground package."
-                        else -> "Launch intent dispatched, but foreground UI did not transition to '$expected'."
+                    reason = if (transitioned) {
+                        "Verified foreground transition to ${pkgAfter ?: expected}"
+                    } else {
+                        "Launch intent dispatched, but foreground UI did not transition to '$expected'."
                     }
                 )
             }
 
             else -> {
-                delay(280)
+                // UI-mutating actions executed via VisualTaskOrchestrator already settled UI & attached evidence;
+                // only apply a brief settle check if evidence is still absent.
+                if (!dispatchResult.verified || dispatchResult.evidence.isBlank()) {
+                    delay(75)
+                }
                 val (pkgAfter, sigAfter) = observeCurrentSignature()
                 val signatureChanged = sigAfter != previousSignature && sigAfter.isNotBlank()
                 val verified = dispatchResult.verified || dispatchResult.evidence.isNotBlank() || signatureChanged

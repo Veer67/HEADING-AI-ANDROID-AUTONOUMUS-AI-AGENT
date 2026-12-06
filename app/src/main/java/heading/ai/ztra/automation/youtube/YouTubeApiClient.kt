@@ -50,9 +50,13 @@ object YouTubeApiClient {
         if (apiKey.isNotBlank()) {
             val encodedQuery = URLEncoder.encode(clean, "UTF-8")
             val url = "https://www.googleapis.com/youtube/v3/search" +
-                    "?part=snippet&type=video&maxResults=1&q=$encodedQuery&regionCode=IN&key=$apiKey"
+                    "?part=snippet&type=video&maxResults=1&q=$encodedQuery&regionCode=IN"
 
-            val request = Request.Builder().url(url).get().build()
+            val request = Request.Builder()
+                .url(url)
+                .header("X-Goog-Api-Key", apiKey)
+                .get()
+                .build()
 
             try {
                 val response = client.newCall(request).execute()
@@ -76,8 +80,7 @@ object YouTubeApiClient {
                             }
                         }
                     } else {
-                        val errorBody = response.body?.string() ?: "(no body)"
-                        android.util.Log.w("YouTubeApiClient", "API search failed (HTTP ${response.code}), falling back to direct search. Error: $errorBody")
+                        android.util.Log.w("YouTubeApiClient", "API search failed (HTTP ${response.code}), falling back to direct search.")
                     }
                 } finally {
                     response.close()

@@ -19,14 +19,21 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import heading.ai.ztra.HeadingApp
+import heading.ai.ztra.audio.VoskModelManager
+import heading.ai.ztra.automation.tools.HeadingToolRegistry
 import heading.ai.ztra.background.HeadingConversationService
 import heading.ai.ztra.data.model.GeminiConstants
 import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.databinding.ActivitySettingsBinding
+import heading.ai.ztra.device.DeviceTelemetryManager
+import heading.ai.ztra.mcp.McpHubManager
 import heading.ai.ztra.network.provider.ProviderRouter
+import heading.ai.ztra.security.DiagnosticRedactor
 import heading.ai.ztra.ui.hub.HeadingHubActivity
 import heading.ai.ztra.ui.memory.MemoryActivity
 import heading.ai.ztra.ui.voice.VoiceEnrollmentActivity
@@ -37,6 +44,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -44,10 +54,14 @@ class SettingsActivity : AppCompatActivity() {
     private val preferences by lazy { HeadingApp.instance.preferences }
     private val youTubePrefs by lazy { HeadingApp.instance.youTubePreferences }
     private val youTubeManager by lazy { HeadingApp.instance.youTubeAutomationManager }
-    private val memoryRepo by lazy { HeadingApp.instance.memoryRepository }
-    private val memoryManager by lazy { HeadingApp.instance.memoryManager }
+    private val app by lazy { HeadingApp.instance }
+    private val memoryRepo by lazy { app.memoryRepository }
+    private val memoryManager by lazy { app.memoryManager }
+    private val mcpHub by lazy { McpHubManager.getInstance(this, preferences) }
 
     private var isWebPageLoaded = false
+    @Volatile private var latestMemoriesCount = 0
+    @Volatile private var latestSkillsCount = 0
 
     private val requestMicLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -77,6 +91,59 @@ class SettingsActivity : AppCompatActivity() {
         })
 
         setupWebView()
+        observeLiveSettingsStats()
+    }
+
+    private fun observeLiveSettingsStats() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    memoryRepo.getAllMemoriesFlow().collect { mems ->
+                        latestMemoriesCount = mems.size
+                        pushHubCountsToWeb()
+                    }
+                }
+                launch {
+                    app.memoryDatabase.skillDao().getAllSkillsFlow().collect { skills ->
+                        latestSkillsCount = skills.size
+                        pushHubCountsToWeb()
+                    }
+                }
+                launch {
+                    app.ubuntuAgentManager.connectionState.collect {
+                        pushHubCountsToWeb()
+                    }
+                }
+                launch {
+                    mcpHub.isServerRunning.collect {
+                        pushHubCountsToWeb()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun pushHubCountsToWeb() {
+        if (!isWebPageLoaded) return
+        val payload = JSONObject().apply {
+            val conn = app.ubuntuAgentManager.connectionState.value
+            put("memoriesCount", latestMemoriesCount)
+            put("skillsCount", latestSkillsCount)
+            put("toolsTotal", HeadingToolRegistry.getDynamicToolCount())
+            put("safWorkspaceCount", app.safWorkspaceManager.listWorkspaces().size)
+            put("mcpEnabled", mcpHub.isEnabled.value)
+            put("mcpServerRunning", mcpHub.isServerRunning.value)
+            put("mcpServerPort", mcpHub.serverPort.value)
+            put("mcpClientsCount", mcpHub.pairedClients.value.size)
+            put("pairedDesktopsCount", app.ubuntuAgentManager.pairedDevices.value.size)
+            put("activeDesktopName", conn.activeDevice?.name ?: "")
+            put("activeDesktopStatus", conn.status.label)
+            put("voskReady", VoskModelManager.isModelReady.value)
+        }.toString()
+        val q = JSONObject.quote(payload)
+        binding.webViewSettings.post {
+            binding.webViewSettings.evaluateJavascript("window.updateHubCounts && window.updateHubCounts($q)", null)
+        }
     }
 
     override fun onResume() {
@@ -153,7 +220,6 @@ class SettingsActivity : AppCompatActivity() {
                 put("displayName", provider.displayName)
                 put("hasKey", preferences.secretStorage.hasProviderApiKey(pid))
                 put("maskedKey", preferences.secretStorage.maskedKey(pid))
-                put("apiKey", preferences.getProviderApiKey(pid))
                 put("models", modelsArr)
                 val health = ProviderRouter.instance.healthStates.value[pid]
                 put("healthStatus", health?.statusLabel ?: "Untested")
@@ -174,9 +240,12 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val root = JSONObject().apply {
-            put("apiKey", preferences.apiKey)
-            put("elevenLabsKey", preferences.getProviderApiKey("elevenlabs"))
+            put("hasGeminiKey", preferences.secretStorage.hasProviderApiKey("gemini"))
+            put("maskedGeminiKey", preferences.secretStorage.maskedKey("gemini"))
             put("hasElevenLabsKey", preferences.secretStorage.hasProviderApiKey("elevenlabs"))
+            put("maskedElevenLabsKey", preferences.secretStorage.maskedKey("elevenlabs"))
+            put("hasYouTubeKey", youTubePrefs.youtubeApiKey.isNotBlank())
+            put("maskedYouTubeKey", if (youTubePrefs.youtubeApiKey.length > 6) "${youTubePrefs.youtubeApiKey.take(4)}••••${youTubePrefs.youtubeApiKey.takeLast(4)}" else if (youTubePrefs.youtubeApiKey.isNotBlank()) "••••" else "Not set")
             put("model", preferences.aiModel)
             put("activeProviderId", ProviderRouter.instance.activeProviderId.value)
             put("activeProviderModel", ProviderRouter.instance.activeModelId.value)
@@ -192,11 +261,23 @@ class SettingsActivity : AppCompatActivity() {
             put("personality", preferences.personality)
             put("userName", preferences.userName)
             put("youtubeEnabled", youTubePrefs.isYouTubeEnabled)
-            put("youtubeApiKey", youTubePrefs.youtubeApiKey)
             put("ownerVoiceEnabled", preferences.isOwnerVoiceEnabled)
             put("ownerVoiceEnrolled", preferences.hasOwnerVoiceProfile())
             put("ownerVoiceSamples", preferences.ownerVoiceSampleCount)
             put("permissions", getPermissionsJsonObject())
+            val conn = app.ubuntuAgentManager.connectionState.value
+            put("memoriesCount", latestMemoriesCount)
+            put("skillsCount", latestSkillsCount)
+            put("toolsTotal", HeadingToolRegistry.getDynamicToolCount())
+            put("safWorkspaceCount", app.safWorkspaceManager.listWorkspaces().size)
+            put("mcpEnabled", mcpHub.isEnabled.value)
+            put("mcpServerRunning", mcpHub.isServerRunning.value)
+            put("mcpServerPort", mcpHub.serverPort.value)
+            put("mcpClientsCount", mcpHub.pairedClients.value.size)
+            put("pairedDesktopsCount", app.ubuntuAgentManager.pairedDevices.value.size)
+            put("activeDesktopName", conn.activeDevice?.name ?: "")
+            put("activeDesktopStatus", conn.status.label)
+            put("voskReady", VoskModelManager.isModelReady.value)
         }
         return root.toString()
     }
@@ -351,6 +432,19 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun clearProviderKey(providerId: String) {
+            preferences.clearProviderApiKey(providerId)
+            val refreshed = JSONObject.quote(getInitialSettingsJson())
+            val toastMsg = JSONObject.quote("Cleared key for $providerId")
+            binding.webViewSettings.post {
+                binding.webViewSettings.evaluateJavascript(
+                    "if(window.updateSettings){window.updateSettings($refreshed);}if(window.showToast){window.showToast($toastMsg);}",
+                    null
+                )
+            }
+        }
+
+        @JavascriptInterface
         fun pasteProviderKey(providerId: String) {
             runOnUiThread {
                 val clipText = getClipboardText()
@@ -426,6 +520,40 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun openAccessibilitySettings() {
+            runOnUiThread { PermissionHelper.openAccessibilitySettings(this@SettingsActivity) }
+        }
+
+        @JavascriptInterface
+        fun copyDiagnostics() {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val hw = DeviceTelemetryManager(this@SettingsActivity).getHardwareMetrics()
+                val activeProviderId = ProviderRouter.instance.activeProviderId.value
+                val activeModelId = ProviderRouter.instance.activeModelId.value
+                val conn = app.ubuntuAgentManager.connectionState.value
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US).format(Date())
+                val report = DiagnosticRedactor.redact(
+                    buildString {
+                        appendLine("HEADING AI Diagnostic Snapshot (Redacted)")
+                        appendLine("Timestamp: $stamp | App Version: v1.9.15")
+                        appendLine("Device: ${hw.brand} ${hw.model} | ${hw.androidVersion} | ABI ${hw.abi}")
+                        appendLine("RAM: ${hw.availableRamMb}/${hw.totalRamMb} MB | Free Disk: ${hw.freeStorageGb} GB")
+                        appendLine("Active Provider: $activeProviderId ($activeModelId) | Policy: ${preferences.networkMode.label}")
+                        appendLine("Memories: $latestMemoriesCount | Skills: $latestSkillsCount | Tools: ${HeadingToolRegistry.getDynamicToolCount()} | SAF Folders: ${app.safWorkspaceManager.listWorkspaces().size}")
+                        appendLine("Desktop Pairing: ${conn.status.label} (${conn.activeDevice?.name ?: "None"}, ${app.ubuntuAgentManager.pairedDevices.value.size} saved)")
+                        appendLine("MCP Hub: enabled=${mcpHub.isEnabled.value} running=${mcpHub.isServerRunning.value}:${mcpHub.serverPort.value} clients=${mcpHub.pairedClients.value.size}")
+                        appendLine("Accessibility Active: ${PermissionHelper.isAccessibilityServiceEnabled(this@SettingsActivity)} | Virtual Cursor: ${preferences.automationCursorEnabled}")
+                    }
+                )
+                withContext(Dispatchers.Main) {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("HEADING AI Diagnostics", report))
+                    binding.webViewSettings.evaluateJavascript("window.showToast && window.showToast('Redacted diagnostics copied')", null)
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun validateYouTubeKey(key: String) {
             lifecycleScope.launch {
                 val (isValid, msg) = youTubeManager.validateApiKey(key)
@@ -458,6 +586,15 @@ class SettingsActivity : AppCompatActivity() {
                 val userName = json.optString("userName", "").trim()
                 val youtubeEnabled = json.optBoolean("youtubeEnabled", true)
 
+                val clearedSet = mutableSetOf<String>()
+                val clearedArr = json.optJSONArray("clearedProviders")
+                if (clearedArr != null) {
+                    for (i in 0 until clearedArr.length()) {
+                        clearedArr.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { clearedSet.add(it) }
+                    }
+                }
+                clearedSet.forEach { pid -> preferences.clearProviderApiKey(pid) }
+
                 val providerKeysObj = json.optJSONObject("providerKeys")
                 if (providerKeysObj != null) {
                     val keysIter = providerKeysObj.keys()
@@ -466,11 +603,9 @@ class SettingsActivity : AppCompatActivity() {
                         val keyVal = providerKeysObj.optString(pid, "").trim()
                         if (keyVal.isNotEmpty()) {
                             preferences.setProviderApiKey(pid, keyVal)
-                        } else {
-                            preferences.clearProviderApiKey(pid)
                         }
                     }
-                } else {
+                } else if (apiKey.isNotEmpty()) {
                     preferences.apiKey = apiKey
                 }
 
@@ -478,8 +613,6 @@ class SettingsActivity : AppCompatActivity() {
                     val elKey = json.optString("elevenLabsKey", "").trim()
                     if (elKey.isNotEmpty()) {
                         preferences.setProviderApiKey("elevenlabs", elKey)
-                    } else {
-                        preferences.clearProviderApiKey("elevenlabs")
                     }
                 }
                 if (json.has("taskHudEnabled")) {
@@ -493,6 +626,7 @@ class SettingsActivity : AppCompatActivity() {
                 if (json.has("reducedMotion")) {
                     preferences.reducedMotion = json.optBoolean("reducedMotion", false)
                 }
+                heading.ai.ztra.background.HeadingConversationService.refreshTaskOverlay()
 
                 preferences.aiModel = liveModel
                 preferences.voice = voice
@@ -511,7 +645,10 @@ class SettingsActivity : AppCompatActivity() {
 
                 youTubePrefs.isYouTubeEnabled = youtubeEnabled
                 if (json.has("youtubeApiKey")) {
-                    youTubePrefs.youtubeApiKey = json.optString("youtubeApiKey", "").trim()
+                    val ytKey = json.optString("youtubeApiKey", "").trim()
+                    if (ytKey.isNotEmpty()) {
+                        youTubePrefs.youtubeApiKey = ytKey
+                    }
                 }
 
                 val activeSession = HeadingConversationService.isSessionOn.value

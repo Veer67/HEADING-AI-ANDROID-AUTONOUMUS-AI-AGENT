@@ -3,7 +3,6 @@ package heading.ai.ztra.ui.compose
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,33 +17,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.SettingsApplications
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,31 +31,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import heading.ai.ztra.data.memory.MemoryEntity
 import heading.ai.ztra.data.model.ChatTurn
 import heading.ai.ztra.ui.components.HeadingAdaptiveGrid
 import heading.ai.ztra.ui.components.LoadingIndicator
 import heading.ai.ztra.ui.theme.HeadingColors
 import heading.ai.ztra.ui.theme.LocalHeadingLayoutSpec
-import heading.ai.ztra.ui.theme.LocalHeadingUiStyle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * Screen 2: Chat workspace matching Reference Image 1 (col 2 row 1) + Image 2 (Panel 2).
+ * Screen 2: Index-HUD themed Chat Workspace featuring Gemini-style output & full-chat copy,
+ * integrated Room Memory controls, and direct Camera / Photo / File upload buttons.
  */
 @Composable
 fun ChatWorkspaceScreen(
@@ -97,6 +73,10 @@ fun ChatWorkspaceScreen(
     onOpenScreenAwareness: () -> Unit = {},
     onOpenVoiceOverlay: () -> Unit,
     onOpenLanding: () -> Unit = {},
+    memories: List<MemoryEntity> = emptyList(),
+    onAddMemory: suspend (String) -> String = { "Saved" },
+    onDeleteMemory: (Long) -> Unit = {},
+    onOpenMemoryCenter: () -> Unit = {},
     extensions: HeadingAppExtensions = HeadingAppExtensions(),
     modifier: Modifier = Modifier
 ) {
@@ -104,10 +84,14 @@ fun ChatWorkspaceScreen(
 
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
-    var showMenu by remember { mutableStateOf(false) }
-    var showAttachMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showMemoryDialog by remember { mutableStateOf(false) }
+    var showToolsDialog by remember { mutableStateOf(false) }
+    var copiedFullChat by remember { mutableStateOf(false) }
+    var statusBannerMsg by remember { mutableStateOf<String?>(null) }
+
     val displayUser = userName.ifBlank { "Veer" }
     val layout = LocalHeadingLayoutSpec.current
 
@@ -116,116 +100,149 @@ fun ChatWorkspaceScreen(
             listState.animateScrollToItem(chatTurns.size - 1)
         }
     }
+    LaunchedEffect(copiedFullChat) {
+        if (copiedFullChat) {
+            delay(2000L)
+            copiedFullChat = false
+        }
+    }
+    LaunchedEffect(statusBannerMsg) {
+        if (statusBannerMsg != null) {
+            delay(2200L)
+            statusBannerMsg = null
+        }
+    }
 
+    val copyFullConversation: () -> Unit = {
+        if (chatTurns.isNotEmpty()) {
+            val formatted = buildString {
+                appendLine("HEADING AI Conversation")
+                chatTurns.forEach { t ->
+                    if (t.userTranscript.isNotBlank()) appendLine("You: ${t.userTranscript}")
+                    if (t.headingResponse.isNotBlank()) appendLine("HEADING AI: ${t.headingResponse}")
+                    appendLine()
+                }
+            }.trim()
+            clipboard.setText(AnnotatedString(formatted))
+            copiedFullChat = true
+            statusBannerMsg = "Full conversation copied to clipboard"
+        } else {
+            statusBannerMsg = "No messages to copy yet"
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        HeadingTopBar(
-            title = "Chat",
-            showBack = true,
-            showOrbBadge = false,
-            onLeadingClick = onBack,
-            onOrbClick = onOpenVoiceOverlay,
-            trailingContent = {
-                IconButton(
-                    onClick = { extensions.onNewConversation() },
-                    modifier = Modifier.size(48.dp).testTag("chat_new_btn")
-                ) {
-                    Icon(Icons.Default.NoteAdd, contentDescription = "New conversation", tint = HeadingColors.CyanGlow)
-                }
-                IconButton(
-                    onClick = { showHistoryDialog = true },
-                    modifier = Modifier.size(48.dp).testTag("chat_history_btn")
-                ) {
-                    Icon(Icons.Default.History, contentDescription = "Conversation history", tint = HeadingColors.CyanBright)
-                }
-                Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.size(48.dp).testTag("chat_overflow_btn")
-                    ) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Chat options", tint = HeadingColors.CyanBright)
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        containerColor = HeadingColors.DeepNavy
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("All Conversations", color = HeadingColors.TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.History, null, tint = HeadingColors.CyanGlow) },
-                            onClick = {
-                                showMenu = false
-                                onOpenLanding()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("New Conversation", color = HeadingColors.TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.NoteAdd, null, tint = HeadingColors.CyanGlow) },
-                            onClick = {
-                                showMenu = false
-                                extensions.onNewConversation()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Switch AI Provider", color = HeadingColors.TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.SettingsApplications, null, tint = HeadingColors.CyanGlow) },
-                            onClick = {
-                                showMenu = false
-                                onOpenProviders()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Screen Awareness", color = HeadingColors.TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Visibility, null, tint = HeadingColors.CyanGlow) },
-                            onClick = {
-                                showMenu = false
-                                onOpenScreenAwareness()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Clear Chat History", color = HeadingColors.NeonRed) },
-                            leadingIcon = { Icon(Icons.Default.DeleteSweep, null, tint = HeadingColors.NeonRed) },
-                            onClick = {
-                                showMenu = false
-                                showClearConfirm = true
-                            }
-                        )
-                    }
-                }
-            }
+        ChatTopHeaderBar(
+            copiedFullChat = copiedFullChat,
+            memoriesCount = memories.size,
+            onBack = onBack,
+            onOpenVoiceOverlay = onOpenVoiceOverlay,
+            onCopyFullChat = copyFullConversation,
+            onNewConversation = { extensions.onNewConversation() },
+            onOpenHistory = { showHistoryDialog = true },
+            onOpenMemory = { showMemoryDialog = true },
+            onOpenLanding = onOpenLanding,
+            onOpenProviders = onOpenProviders,
+            onOpenScreenAwareness = onOpenScreenAwareness,
+            onRequestClearChat = { showClearConfirm = true }
         )
 
-        if (!LocalHeadingUiStyle.current.useCutCorners) {
-            HudCard(
-                chamferDp = 12,
-                verticalPadding = 8.dp,
-                horizontalPadding = 12.dp,
-                modifier = Modifier
-                    .widthIn(max = 820.dp)
-                    .padding(horizontal = layout.horizontalPadding, vertical = 4.dp)
-                    .testTag("chat_tactical_header_card")
+        // Compact Chat Status Strip: Tap provider to switch AI, or Memory chip to manage facts
+        HudCard(
+            chamferDp = 12,
+            verticalPadding = 6.dp,
+            horizontalPadding = 12.dp,
+            modifier = Modifier
+                .widthIn(max = 820.dp)
+                .padding(horizontal = layout.horizontalPadding, vertical = 4.dp)
+                .testTag("chat_tactical_header_card")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Surface(
+                    onClick = onOpenProviders,
+                    color = HeadingColors.SurfaceElevated.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
                         HeadingMiniOrb(size = 28.dp)
-                        Column(modifier = Modifier.padding(start = 10.dp)) {
-                            Text("HEADING AI", color = HeadingColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text("Your AI Assistant", color = HeadingColors.TextMuted, fontSize = 11.sp)
+                        Column(modifier = Modifier.padding(start = 8.dp)) {
+                            Text(
+                                text = activeProviderLabel.substringBefore("•").trim().ifBlank { "HEADING AI" },
+                                color = HeadingColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Tap to switch AI • Tools active",
+                                color = HeadingColors.CyanGlow,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { showMemoryDialog = true },
+                        color = HeadingColors.CyanCore.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, HeadingColors.BorderCyanBright),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("chat_memory_chip")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Default.Memory, contentDescription = "Memory Core", tint = HeadingColors.CyanBright, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = "Memory (${memories.size})",
+                                color = HeadingColors.CyanBright,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                     HeadingStatusPill(
-                        text = activeProviderLabel.substringBefore("•").trim().ifBlank { "Live" },
-                        accent = HeadingColors.NeonGreen
+                        text = if (isSending) "SYNC" else "READY",
+                        accent = if (isSending) HeadingColors.CyanGlow else HeadingColors.NeonGreen
                     )
                 }
+            }
+        }
+
+        if (statusBannerMsg != null) {
+            Surface(
+                color = HeadingColors.NeonGreen.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, HeadingColors.NeonGreen),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .widthIn(max = 820.dp)
+                    .padding(horizontal = layout.horizontalPadding, vertical = 2.dp)
+            ) {
+                Text(
+                    text = statusBannerMsg.orEmpty(),
+                    color = HeadingColors.NeonGreen,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
         }
 
@@ -246,7 +263,7 @@ fun ChatWorkspaceScreen(
                 OutlinedButton(
                     onClick = { extensions.onStopGeneratingChat() },
                     border = BorderStroke(1.dp, HeadingColors.NeonRed),
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("chat_stop_btn")
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("chat_stop_btn")
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = "Stop generating", tint = HeadingColors.NeonRed, modifier = Modifier.size(16.dp))
                     Text("Stop", color = HeadingColors.NeonRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -283,12 +300,21 @@ fun ChatWorkspaceScreen(
                 items(chatTurns, key = { it.id }) { turn ->
                     ChatTurnItem(
                         turn = turn,
-                        onCopy = { text -> clipboard.setText(AnnotatedString(text)) },
+                        onCopy = { text ->
+                            clipboard.setText(AnnotatedString(text))
+                            statusBannerMsg = "Response copied to clipboard"
+                        },
                         onRetry = onSendMessage,
                         isSpeaking = extensions.isTtsSpeaking && extensions.activeSpeakingTurnId == turn.id,
                         onPlayTts = extensions.onPlayChatTurnTts,
                         onStopTts = extensions.onStopTtsPlayback,
-                        onDeleteTurn = extensions.onDeleteChatTurn
+                        onDeleteTurn = extensions.onDeleteChatTurn,
+                        onSaveMemory = { text ->
+                            scope.launch {
+                                val res = onAddMemory(text.take(280))
+                                statusBannerMsg = res
+                            }
+                        }
                     )
                 }
             }
@@ -302,147 +328,43 @@ fun ChatWorkspaceScreen(
             }
         }
 
-        if (!pendingAttachmentLabel.isNullOrBlank()) {
-            FilterChip(
-                selected = true,
-                onClick = onClearAttachment,
-                label = { Text("Attached: $pendingAttachmentLabel", color = HeadingColors.CyanBright, fontSize = 11.sp) },
-                trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove attachment", tint = HeadingColors.NeonRed, modifier = Modifier.size(15.dp)) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = HeadingColors.SurfaceElevated),
-                modifier = Modifier.padding(horizontal = layout.horizontalPadding, vertical = 4.dp)
-            )
-        }
+        ChatMediaActionDock(
+            horizontalPadding = layout.horizontalPadding,
+            copiedFullChat = copiedFullChat,
+            pendingAttachmentLabel = pendingAttachmentLabel,
+            onClearAttachment = onClearAttachment,
+            onCaptureCamera = extensions.onCaptureCamera,
+            onPickPhoto = onPickPhoto,
+            onPickDocument = onPickDocument,
+            onOpenTools = { showToolsDialog = true },
+            onCopyFullChat = copyFullConversation
+        )
 
-        // Luminous Pill Composer Bar matching Image 1 col 2 & Image 2 Panel 2
-        Surface(
-            color = HeadingColors.SurfaceCard,
-            border = BorderStroke(1.3.dp, HeadingColors.BorderCyanBright),
-            shape = RoundedCornerShape(30.dp),
-            modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxWidth()
-                .padding(horizontal = layout.horizontalPadding, vertical = 8.dp)
-                .defaultMinSize(minHeight = 56.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(HeadingColors.SurfaceElevated.copy(alpha = 0.85f), HeadingColors.DeepNavy.copy(alpha = 0.95f))
-                        )
-                    )
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box {
-                    IconButton(
-                        onClick = { showAttachMenu = true },
-                        modifier = Modifier.size(48.dp).testTag("chat_attach_button")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(HeadingColors.CyanCore.copy(alpha = 0.16f))
-                                .border(1.2.dp, HeadingColors.BorderCyanBright, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Attach image or PDF", tint = HeadingColors.CyanBright, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = showAttachMenu,
-                        onDismissRequest = { showAttachMenu = false },
-                        containerColor = HeadingColors.DeepNavy
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Attach Photo (Photo Picker)", color = HeadingColors.TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Image, null, tint = HeadingColors.CyanGlow) },
-                            onClick = {
-                                showAttachMenu = false
-                                onPickPhoto()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Attach Document / PDF", color = HeadingColors.TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Description, null, tint = HeadingColors.CyanGlow) },
-                            onClick = {
-                                showAttachMenu = false
-                                onPickDocument()
-                            }
-                        )
-                    }
-                }
+        ChatInputComposerBar(
+            horizontalPadding = layout.horizontalPadding,
+            draftInput = draftInput,
+            pendingAttachmentLabel = pendingAttachmentLabel,
+            onDraftChange = onDraftChange,
+            onSendMessage = onSendMessage,
+            onCaptureCamera = extensions.onCaptureCamera,
+            onPickPhoto = onPickPhoto,
+            onPickDocument = onPickDocument,
+            onOpenVoiceOverlay = onOpenVoiceOverlay
+        )
+    }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (draftInput.isEmpty()) {
-                        Text("Type a message...", color = HeadingColors.TextMuted, fontSize = 14.sp)
-                    }
-                    BasicTextField(
-                        value = draftInput,
-                        onValueChange = onDraftChange,
-                        maxLines = 4,
-                        textStyle = TextStyle(color = HeadingColors.TextPrimary, fontSize = 14.sp),
-                        cursorBrush = SolidColor(HeadingColors.CyanGlow),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                val clean = draftInput.trim()
-                                if (clean.isNotEmpty()) onSendMessage(clean)
-                            }
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("chat_input_field")
-                    )
+    if (showMemoryDialog) {
+        ChatMemoryQuickDialog(
+            memories = memories,
+            onSaveFact = { fact ->
+                scope.launch {
+                    statusBannerMsg = onAddMemory(fact)
                 }
-
-                IconButton(
-                    onClick = onOpenVoiceOverlay,
-                    modifier = Modifier.size(48.dp).testTag("chat_mic_button")
-                ) {
-                    Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = HeadingColors.CyanGlow, modifier = Modifier.size(20.dp))
-                }
-
-                IconButton(
-                    onClick = {
-                        val clean = draftInput.trim()
-                        if (clean.isNotEmpty()) onSendMessage(clean)
-                    },
-                    modifier = Modifier.size(48.dp).testTag("chat_send_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .drawBehind {
-                                drawCircle(
-                                    Brush.radialGradient(listOf(HeadingColors.CyanGlow.copy(alpha = 0.5f), Color.Transparent)),
-                                    radius = size.minDimension * 0.68f
-                                )
-                            }
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(HeadingColors.CyanBright, HeadingColors.CyanCore, HeadingColors.CyanDeep)
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send message",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
+            },
+            onDeleteMemory = onDeleteMemory,
+            onOpenFullMemoryCore = onOpenMemoryCenter,
+            onDismiss = { showMemoryDialog = false }
+        )
     }
 
     if (showHistoryDialog) {
@@ -453,7 +375,25 @@ fun ChatWorkspaceScreen(
             activeSessionId = extensions.activeChatSessionId,
             onSwitchSession = extensions.onSwitchChatSession,
             onNewConversation = extensions.onNewConversation,
-            onDismiss = { showHistoryDialog = false }
+            onDismiss = { showHistoryDialog = false },
+            onToggleFavoriteSession = extensions.onToggleFavoriteSession,
+            onDeleteSession = extensions.onDeleteChatSession
+        )
+    }
+
+    if (showToolsDialog) {
+        ChatToolsQuickDialog(
+            toolsCount = extensions.quickToolsCount,
+            cursorEnabled = extensions.cursorEnabled,
+            onToggleCursor = extensions.onToggleCursorEnabled,
+            onRunTool = { toolId ->
+                scope.launch {
+                    statusBannerMsg = extensions.onQuickRunToolInChat(toolId)
+                }
+            },
+            onOpenToolsHub = extensions.onOpenToolsHub,
+            onOpenDesktopPairing = extensions.onOpenDesktopControl,
+            onDismiss = { showToolsDialog = false }
         )
     }
 
@@ -462,5 +402,6 @@ fun ChatWorkspaceScreen(
             onConfirmClear = onClearChat,
             onDismiss = { showClearConfirm = false }
         )
+    }
     }
 }

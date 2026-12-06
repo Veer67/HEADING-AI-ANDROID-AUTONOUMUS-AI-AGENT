@@ -3,11 +3,14 @@ package heading.ai.ztra.vision
 import android.graphics.Rect
 import android.util.Log
 import heading.ai.ztra.HeadingApp
+import heading.ai.ztra.automation.accessibility.AccessibilityCommandBridge
 import heading.ai.ztra.automation.accessibility.HeadingAccessibilityService
 import heading.ai.ztra.automation.safety.SafetyPolicyEngine
 import heading.ai.ztra.background.HeadingConversationService
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
@@ -65,15 +68,17 @@ class VisualTaskOrchestrator(
         duplicateSignatureCount = 0
     }
 
-    private suspend fun dispatchImmediateScreenFrame() {
-        try {
-            if (!screenCaptureManager.isScreenShareActive()) return
-            val snapshot = screenCaptureManager.captureSnapshotJpeg(70)
-            if (snapshot != null) {
-                HeadingConversationService.sendImmediateVideoFrame(snapshot)
+    private fun dispatchImmediateScreenFrame() {
+        if (!screenCaptureManager.isScreenShareActive()) return
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val snapshot = screenCaptureManager.captureSnapshotJpeg(70)
+                if (snapshot != null) {
+                    HeadingConversationService.sendImmediateVideoFrame(snapshot)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed dispatching immediate frame: ${e.message}")
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed dispatching immediate frame: ${e.message}")
         }
     }
 
@@ -135,9 +140,10 @@ class VisualTaskOrchestrator(
         val directCoords = resolveScreenPoint(service, x, y, xPercent, yPercent)
         if (targetName.isBlank() && elementId == null && directCoords != null) {
             val (px, py) = directCoords
+            val beforeEvent = service.lastUiEventTimestampMs
             pointerControllerOrNull()?.showTapAt(px, py, "TAP")
             val ok = service.dispatchTapSuspended(px, py)
-            delay(450)
+            service.awaitUiTransition(beforeEvent, minDelayMs = 55L, maxWaitMs = 200L)
             dispatchImmediateScreenFrame()
             return@withContext TaskActionResult(
                 success = ok,
@@ -171,8 +177,9 @@ class VisualTaskOrchestrator(
             if (resultLinks.isNotEmpty()) {
                 val bestLink = resultLinks.first()
                 Log.i(TAG, "Re-routing search bar click on search results page to top result link: '${bestLink.primaryLabel}'")
+                val beforeEvent = service.lastUiEventTimestampMs
                 val clicked = service.performClickAtRect(bestLink.bounds)
-                delay(1200)
+                service.awaitUiTransition(beforeEvent, minDelayMs = 220L, maxWaitMs = 700L)
                 dispatchImmediateScreenFrame()
                 val rootAfter = service.getActiveRootNode()
                 val elementsAfter = groundingEngine.scanScreen(rootAfter)
@@ -218,8 +225,9 @@ class VisualTaskOrchestrator(
             val tieredFallback = ScreenIntelligenceCoordinator.getInstance()
                 .resolveVisualTarget(targetName = targetName, isToggleIntent = isToggle, elementId = elementId)
             if (tieredFallback.resolved && tieredFallback.bounds != null) {
+                val beforeEvent = service.lastUiEventTimestampMs
                 val clicked = service.performClickAtRect(tieredFallback.bounds)
-                delay(500)
+                service.awaitUiTransition(beforeEvent, minDelayMs = 55L, maxWaitMs = 200L)
                 dispatchImmediateScreenFrame()
                 return@withContext TaskActionResult(
                     success = clicked,
@@ -240,9 +248,10 @@ class VisualTaskOrchestrator(
 
             // Self-correction attempt: auto-scroll down to see if target is slightly offscreen
             Log.d(TAG, "Target '$targetName' not visible on current screen. Trying auto-scroll down...")
+            val beforeScrollEvent = service.lastUiEventTimestampMs
             val scrolled = service.performSmartScroll("down")
             if (scrolled) {
-                delay(600)
+                service.awaitUiTransition(beforeScrollEvent, minDelayMs = 150L, maxWaitMs = 310L)
                 val rootAfterScroll = service.getActiveRootNode()
                 val elementsAfterScroll = groundingEngine.scanScreen(rootAfterScroll)
                 val targetAfterScroll = groundingEngine.findTargetElement(
@@ -252,8 +261,9 @@ class VisualTaskOrchestrator(
                     elementId = elementId
                 )
                 if (targetAfterScroll != null) {
+                    val beforeClickEvent = service.lastUiEventTimestampMs
                     val clicked = service.performClickAtRect(targetAfterScroll.bounds)
-                    delay(500)
+                    service.awaitUiTransition(beforeClickEvent, minDelayMs = 55L, maxWaitMs = 200L)
                     return@withContext TaskActionResult(
                         success = clicked,
                         message = "Found '$targetName' after scroll and clicked.",
@@ -264,9 +274,10 @@ class VisualTaskOrchestrator(
 
             if (directCoords != null) {
                 val (px, py) = directCoords
+                val beforeTapEvent = service.lastUiEventTimestampMs
                 pointerControllerOrNull()?.showTapAt(px, py, targetName.ifBlank { "TAP" })
                 val clicked = service.dispatchTapSuspended(px, py)
-                delay(450)
+                service.awaitUiTransition(beforeTapEvent, minDelayMs = 55L, maxWaitMs = 200L)
                 dispatchImmediateScreenFrame()
                 return@withContext TaskActionResult(
                     success = clicked,
@@ -297,6 +308,7 @@ class VisualTaskOrchestrator(
         }
 
         val initialCheckedState = target.isChecked
+        val beforeEvent = service.lastUiEventTimestampMs
         val clickOk = service.performClickAtRect(target.bounds)
 
         if (!clickOk) {
@@ -307,14 +319,17 @@ class VisualTaskOrchestrator(
             )
         }
 
-        // Closed-loop verification: wait for UI transition (adaptive delay for browser/network links)
+        // Closed-loop verification: event-driven settle (short for native controls, adaptive for links)
         val isWebOrLink = target.isClickable && (target.primaryLabel.contains("http", ignoreCase = true) ||
                 target.primaryLabel.contains(".com", ignoreCase = true) ||
                 target.primaryLabel.contains("www.", ignoreCase = true) ||
                 target.primaryLabel.contains("search", ignoreCase = true) ||
                 target.primaryLabel.contains("flow", ignoreCase = true))
-        val waitTime = if (isWebOrLink) 1100L else 500L
-        delay(waitTime)
+        service.awaitUiTransition(
+            baselineEventMs = beforeEvent,
+            minDelayMs = if (isWebOrLink) 180L else 55L,
+            maxWaitMs = if (isWebOrLink) 650L else 210L
+        )
         dispatchImmediateScreenFrame()
         val rootAfter = service.getActiveRootNode()
         val elementsAfter = groundingEngine.scanScreen(rootAfter)
@@ -379,8 +394,9 @@ class VisualTaskOrchestrator(
                 val resultLinks = elements.filter { it.isClickable && !it.isEditable && it.bounds.top > 250 && it.text.isNotBlank() }
                 if (resultLinks.isNotEmpty()) {
                     val topLink = resultLinks.first()
+                    val beforeNav = service.lastUiEventTimestampMs
                     service.performClickAtRect(topLink.bounds, "OPEN LINK")
-                    delay(2500)
+                    service.awaitUiTransition(beforeNav, minDelayMs = 260L, maxWaitMs = 1100L)
                     dispatchImmediateScreenFrame()
                     val rootAfterNav = service.getAppRootNode() ?: service.getActiveRootNode()
                     val elementsAfterNav = if (rootAfterNav != null) groundingEngine.scanScreen(rootAfterNav) else emptyList()
@@ -432,22 +448,35 @@ class VisualTaskOrchestrator(
             )
         }
 
-        val success = service.smartTypeText(text, targetRect, submit, clearFirst)
-        delay(650)
+        val beforeTypeEvent = service.lastUiEventTimestampMs
+        val outcome = AccessibilityCommandBridge.authorizeAndDispatchType(
+            token = AccessibilityCommandBridge.issueAuthorizedToken(),
+            text = text,
+            targetRect = targetRect,
+            submit = submit,
+            clearFirst = clearFirst
+        )
+        val success = outcome.success
+        service.awaitUiTransition(
+            baselineEventMs = beforeTypeEvent,
+            minDelayMs = if (submit) 140L else 45L,
+            maxWaitMs = if (submit) 350L else 160L
+        )
         dispatchImmediateScreenFrame()
 
         val rootAfter = service.getAppRootNode() ?: service.getActiveRootNode()
         val elementsAfter = if (rootAfter != null) groundingEngine.scanScreen(rootAfter) else emptyList()
 
         val isSearch = isBrowserSearchScreen(service)
-        val responseMessage = if (success) {
-            if (isSearch) {
-                "Typed '$text' into search bar. Search results are now displayed below. NEXT ACTION: Call click_ui_element on the matching search result link to open it."
-            } else {
-                "Typed '$text' into input field. The text is now entered on screen. NEXT ACTION: Look at visible elements and tap the Generate, Create, or Submit button to start processing."
-            }
-        } else {
-            "Could not type into input field. Try moving cursor with cursor_control(action='focus_type', x_percent=..., y_percent=..., text=...) or click_ui_element on the input field first."
+        val responseMessage = when {
+            success && isSearch ->
+                "Typed '$text' into search bar (${outcome.methodUsed}). Search results are now displayed below. NEXT ACTION: Call click_ui_element on the matching search result link to open it."
+            success ->
+                "${outcome.message} NEXT ACTION: Look at visible elements and tap the Generate, Create, or Submit button to start processing."
+            outcome.failureCode == "BLOCKED_SECURE_FIELD" || outcome.failureCode == "SAFETY_BLOCKED" ->
+                outcome.message
+            else ->
+                "${outcome.message} (${outcome.failureCode.ifBlank { "INPUT_FAILED" }}). Try focusing the input field via click_ui_element or cursor_control(action='focus_type')."
         }
 
         return@withContext TaskActionResult(
@@ -492,6 +521,17 @@ class VisualTaskOrchestrator(
                 "pos=(${cur?.x?.roundToInt() ?: 0}, ${cur?.y?.roundToInt() ?: 0}), action=${cur?.actionState?.name ?: "IDLE"}, " +
                 "hwMouse=${devices.size}"
             return@withContext TaskActionResult(true, summary, service?.let { captureCurrentStateSummary(it) }.orEmpty())
+        }
+
+        val prefCursorEnabled = runCatching {
+            heading.ai.ztra.HeadingApp.instance?.preferences?.automationCursorEnabled
+        }.getOrNull() ?: true
+        val cursorEnabled = (controller?.state?.value?.cursorEnabled ?: true) && prefCursorEnabled
+        if (!cursorEnabled && (normalized == "show" || normalized == "move")) {
+            return@withContext TaskActionResult(
+                success = false,
+                message = "Virtual cursor overlay is disabled in HEADING's Cursor Control Panel. Enable Virtual Cursor first to display or move the pointer."
+            )
         }
 
         if (service == null) {
@@ -542,9 +582,10 @@ class VisualTaskOrchestrator(
 
             "tap", "click" -> {
                 val (px, py) = startPoint ?: return@withContext TaskActionResult(false, "No coordinates or target element resolved for cursor tap.")
+                val beforeTap = service.lastUiEventTimestampMs
                 controller?.showTapAt(px, py, resolvedElement?.primaryLabel?.take(14) ?: "TAP", targetBounds)
                 val ok = service.dispatchTapSuspended(px, py)
-                delay(450)
+                service.awaitUiTransition(beforeTap, minDelayMs = 55L, maxWaitMs = 200L)
                 dispatchImmediateScreenFrame()
                 TaskActionResult(
                     success = ok,
@@ -557,10 +598,11 @@ class VisualTaskOrchestrator(
                 val (px, py) = startPoint ?: return@withContext TaskActionResult(false, "No coordinates or target element resolved for double tap.")
                 controller?.showTapAt(px, py, "2x TAP", targetBounds)
                 val first = service.dispatchTapSuspended(px, py)
-                delay(90)
+                delay(45)
+                val beforeSecond = service.lastUiEventTimestampMs
                 controller?.showTapAt(px, py, "2x TAP", targetBounds)
                 val second = service.dispatchTapSuspended(px, py)
-                delay(420)
+                service.awaitUiTransition(beforeSecond, minDelayMs = 55L, maxWaitMs = 200L)
                 dispatchImmediateScreenFrame()
                 val ok = first && second
                 TaskActionResult(
@@ -572,9 +614,10 @@ class VisualTaskOrchestrator(
 
             "long_press", "hold" -> {
                 val (px, py) = startPoint ?: return@withContext TaskActionResult(false, "No coordinates or target element resolved for long press.")
+                val beforeHold = service.lastUiEventTimestampMs
                 controller?.showLongPressAt(px, py, resolvedElement?.primaryLabel?.take(14) ?: "HOLD", targetBounds)
                 val ok = service.dispatchLongPressSuspended(px, py, durationMs.coerceIn(450L, 2500L))
-                delay(450)
+                service.awaitUiTransition(beforeHold, minDelayMs = 60L, maxWaitMs = 220L)
                 dispatchImmediateScreenFrame()
                 TaskActionResult(
                     success = ok,
@@ -587,9 +630,11 @@ class VisualTaskOrchestrator(
                 val (sx, sy) = startPoint ?: return@withContext TaskActionResult(false, "Start coordinates required for cursor drag/swipe.")
                 val (ex, ey) = resolveScreenPoint(service, endX, endY, endXPercent, endYPercent)
                     ?: return@withContext TaskActionResult(false, "End coordinates (end_x/end_y or end_x_percent/end_y_percent) required for cursor drag/swipe.")
+                val beforeDrag = service.lastUiEventTimestampMs
                 controller?.showSwipe(sx, sy, ex, ey, "DRAG")
-                val ok = service.dispatchSwipeSuspended(sx, sy, ex, ey, durationMs.coerceIn(180L, 2000L))
-                delay(500)
+                val swipeDuration = if (durationMs == 600L) 240L else durationMs
+                val ok = service.dispatchSwipeSuspended(sx, sy, ex, ey, swipeDuration.coerceIn(140L, 2000L))
+                service.awaitUiTransition(beforeDrag, minDelayMs = 70L, maxWaitMs = 220L)
                 dispatchImmediateScreenFrame()
                 TaskActionResult(
                     success = ok,
@@ -640,8 +685,9 @@ class VisualTaskOrchestrator(
             )
         }
 
+        val beforeScroll = service.lastUiEventTimestampMs
         val success = service.performSmartScroll(direction, distance)
-        delay(600) // allow scroll momentum to settle
+        service.awaitUiTransition(beforeScroll, minDelayMs = 150L, maxWaitMs = 280L)
         dispatchImmediateScreenFrame()
 
         val rootAfter = service.getActiveRootNode()
@@ -689,8 +735,9 @@ class VisualTaskOrchestrator(
             return@withContext TaskActionResult(false, "Accessibility Service not running.")
         }
 
+        val beforeKey = service.lastUiEventTimestampMs
         val success = service.performSystemGesture(key)
-        delay(400)
+        service.awaitUiTransition(beforeKey, minDelayMs = 55L, maxWaitMs = 210L)
         dispatchImmediateScreenFrame()
         return@withContext TaskActionResult(
             success = success,
@@ -711,8 +758,8 @@ class VisualTaskOrchestrator(
 
         if (waitForContent) {
             var attempts = 0
-            while (attempts < 4 && elements.none { it.text.isNotBlank() || it.contentDescription.isNotBlank() }) {
-                delay(250)
+            while (attempts < 8 && elements.none { it.text.isNotBlank() || it.contentDescription.isNotBlank() }) {
+                delay(55)
                 root = service.getActiveRootNode()
                 elements = if (root != null) groundingEngine.scanScreen(root) else emptyList()
                 attempts++

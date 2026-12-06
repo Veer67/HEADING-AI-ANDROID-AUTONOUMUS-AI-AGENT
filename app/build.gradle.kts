@@ -80,7 +80,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.6")
+    // implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.6") // Unused: app uses StateFlow & Compose state
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
@@ -103,8 +103,14 @@ dependencies {
     // Jetpack DataStore Preferences
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 
+    // WorkManager for durable deferrable background tasks
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     // On-device OCR (Apache-2.0 bundled text recognition for Perception Tier 2)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // On-device Offline LLM inference (Google AI Edge LiteRT-LM)
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
 
     // Unit & Robolectric JVM Tests
     testImplementation(composeBom)

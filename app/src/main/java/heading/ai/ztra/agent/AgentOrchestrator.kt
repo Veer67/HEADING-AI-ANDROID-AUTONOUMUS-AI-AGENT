@@ -224,7 +224,7 @@ class AgentOrchestrator(
                                 lastObservation = taskContext.previousSignature,
                                 isPaused = true
                             )
-                            delay(120)
+                            delay(40)
                         }
                         if (!cancelled && isActive) {
                             val (_, refreshedSig) = verifier.observeCurrentSignature()
@@ -265,7 +265,7 @@ class AgentOrchestrator(
                                 lastObservation = "Recovering step ${i + 1} (attempt $attempt)",
                                 isRecovering = true
                             )
-                            delay(250)
+                            delay(65)
                             val (_, recoverySig) = verifier.observeCurrentSignature()
                             taskContext.previousSignature = recoverySig
                         }
@@ -309,8 +309,8 @@ class AgentOrchestrator(
                             stepStatus = TaskStepStatus.WAITING_FOR_UI,
                             lastObservation = dispatch.outputSummary.take(180)
                         )
-                        if (HeadingAccessibilityService.instance?.isRecentSelfAction() == true) {
-                            delay(150)
+                        if (!dispatch.verified && HeadingAccessibilityService.instance?.isRecentSelfAction() == true) {
+                            delay(50)
                         }
 
                         // 5. VERIFY

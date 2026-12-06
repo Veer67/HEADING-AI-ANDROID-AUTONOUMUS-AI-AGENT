@@ -20,6 +20,7 @@ private val Context.headingSettingsDataStore: DataStore<Preferences> by preferen
 data class HeadingUiSettingsSnapshot(
     val uiStyle: HeadingUiStyle = HeadingUiStyle.CYBER_JARVIS_HUD,
     val reducedMotion: Boolean = false,
+    val motionIntensity: MotionIntensity = MotionIntensity.BALANCED,
     val networkMode: NetworkMode = NetworkMode.ONLINE_ALLOWED,
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
@@ -36,6 +37,7 @@ class HeadingDataStore(private val context: Context) {
     private object Keys {
         val UI_STYLE = stringPreferencesKey("ui_style")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val MOTION_INTENSITY = stringPreferencesKey("motion_intensity")
         val NETWORK_MODE = stringPreferencesKey("network_mode")
         val TTS_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
@@ -43,9 +45,11 @@ class HeadingDataStore(private val context: Context) {
     }
 
     val settingsFlow: Flow<HeadingUiSettingsSnapshot> = context.headingSettingsDataStore.data.map { prefs ->
+        val reduced = prefs[Keys.REDUCED_MOTION] ?: false
         HeadingUiSettingsSnapshot(
             uiStyle = HeadingUiStyle.fromKey(prefs[Keys.UI_STYLE]),
-            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+            reducedMotion = reduced,
+            motionIntensity = if (reduced) MotionIntensity.LOW else MotionIntensity.fromKey(prefs[Keys.MOTION_INTENSITY]),
             networkMode = NetworkMode.fromString(prefs[Keys.NETWORK_MODE]),
             ttsSpeechRate = (prefs[Keys.TTS_RATE] ?: 1.0f).coerceIn(0.5f, 2.0f),
             ttsPitch = (prefs[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.5f, 1.5f),
@@ -57,6 +61,7 @@ class HeadingDataStore(private val context: Context) {
         context.headingSettingsDataStore.edit { prefs ->
             prefs[Keys.UI_STYLE] = appPrefs.uiStyle.name
             prefs[Keys.REDUCED_MOTION] = appPrefs.reducedMotion
+            prefs[Keys.MOTION_INTENSITY] = appPrefs.motionIntensity.name
             prefs[Keys.NETWORK_MODE] = appPrefs.networkMode.name
             prefs[Keys.TTS_RATE] = appPrefs.ttsSpeechRate
             prefs[Keys.TTS_PITCH] = appPrefs.ttsPitch
@@ -70,6 +75,13 @@ class HeadingDataStore(private val context: Context) {
 
     suspend fun saveReducedMotion(enabled: Boolean) {
         context.headingSettingsDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun saveMotionIntensity(intensity: MotionIntensity) {
+        context.headingSettingsDataStore.edit {
+            it[Keys.MOTION_INTENSITY] = intensity.name
+            it[Keys.REDUCED_MOTION] = intensity == MotionIntensity.LOW
+        }
     }
 
     suspend fun saveNetworkMode(mode: NetworkMode) {

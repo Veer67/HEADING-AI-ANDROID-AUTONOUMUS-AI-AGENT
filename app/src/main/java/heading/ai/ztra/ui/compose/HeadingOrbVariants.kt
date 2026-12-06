@@ -35,7 +35,10 @@ internal fun DrawScope.drawAlternateOrbStyle(
 
 internal fun DrawScope.drawOrbStatusOverlay(
     isOffline: Boolean,
-    hasError: Boolean
+    hasError: Boolean,
+    isScreenSharing: Boolean = false,
+    isToolExecuting: Boolean = false,
+    sweepAngle: Float = 0f
 ) {
     val center = Offset(size.width / 2f, size.height / 2f)
     val maxRadius = size.minDimension / 2f
@@ -58,6 +61,43 @@ internal fun DrawScope.drawOrbStatusOverlay(
                 cap = StrokeCap.Round
             )
         }
+    } else if (isScreenSharing) {
+        val scanR = maxRadius * 0.96f
+        drawCircle(
+            color = HeadingColors.CyanBright.copy(alpha = 0.45f),
+            radius = scanR,
+            center = center,
+            style = Stroke(width = 1.6.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+        )
+        drawArc(
+            color = HeadingColors.CyanBright,
+            startAngle = sweepAngle,
+            sweepAngle = 72f,
+            useCenter = false,
+            topLeft = Offset(center.x - scanR, center.y - scanR),
+            size = Size(scanR * 2f, scanR * 2f),
+            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+    } else if (isToolExecuting) {
+        val toolR = maxRadius * 0.95f
+        drawArc(
+            color = HeadingColors.TelemetryGold,
+            startAngle = -sweepAngle * 1.4f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(center.x - toolR, center.y - toolR),
+            size = Size(toolR * 2f, toolR * 2f),
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = HeadingColors.CyanGlow,
+            startAngle = -sweepAngle * 1.4f + 180f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(center.x - toolR, center.y - toolR),
+            size = Size(toolR * 2f, toolR * 2f),
+            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+        )
     } else if (isOffline) {
         drawCircle(
             color = HeadingColors.TelemetryGold.copy(alpha = 0.78f),
@@ -219,49 +259,48 @@ private fun DrawScope.drawGlassHaloCore(
 
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = 0.24f), HeadingColors.CyanDeep.copy(alpha = 0.14f), Color.Transparent),
+            colors = listOf(accentColor.copy(alpha = 0.14f), Color.Transparent),
             center = center,
-            radius = maxRadius
+            radius = maxRadius * 0.96f
         ),
-        radius = maxRadius,
+        radius = maxRadius * 0.96f,
         center = center
     )
-    val rOuter = maxRadius * 0.82f * pulseScale
-    drawCircle(color = HeadingColors.BorderCyan, radius = rOuter, center = center, style = Stroke(1.2.dp.toPx()))
-    if (perf.enableMultiLayerGlow) {
-        rotate(degrees = outerAngle * 0.5f, pivot = center) {
-            val arcR = maxRadius * 0.72f
-            drawArc(
-                color = accentColor.copy(alpha = 0.8f),
-                startAngle = -30f,
-                sweepAngle = 110f,
-                useCenter = false,
-                topLeft = Offset(center.x - arcR, center.y - arcR),
-                size = Size(arcR * 2f, arcR * 2f),
-                style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = HeadingColors.CyanBright.copy(alpha = 0.65f),
-                startAngle = 150f,
-                sweepAngle = 110f,
-                useCenter = false,
-                topLeft = Offset(center.x - arcR, center.y - arcR),
-                size = Size(arcR * 2f, arcR * 2f),
-                style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-        }
+    val rOuter = maxRadius * 0.80f * pulseScale
+    drawCircle(color = HeadingColors.BorderCyanBright, radius = rOuter, center = center, style = Stroke(1.dp.toPx()))
+    rotate(degrees = outerAngle * 0.45f, pivot = center) {
+        val arcR = maxRadius * 0.72f
+        drawArc(
+            color = accentColor.copy(alpha = 0.85f),
+            startAngle = -28f,
+            sweepAngle = 92f,
+            useCenter = false,
+            topLeft = Offset(center.x - arcR, center.y - arcR),
+            size = Size(arcR * 2f, arcR * 2f),
+            style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = HeadingColors.CyanGlow.copy(alpha = 0.45f),
+            startAngle = 152f,
+            sweepAngle = 92f,
+            useCenter = false,
+            topLeft = Offset(center.x - arcR, center.y - arcR),
+            size = Size(arcR * 2f, arcR * 2f),
+            style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round)
+        )
     }
-    val coreR = (maxRadius * 0.46f * pulseScale) + levelBoost
+    val coreR = (maxRadius * 0.44f * pulseScale) + levelBoost
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.9f), HeadingColors.CyanBright, HeadingColors.CyanCore, HeadingColors.DeepNavy),
-            center = Offset(center.x - coreR * 0.18f, center.y - coreR * 0.18f),
+            colors = listOf(HeadingColors.SurfaceElevated, HeadingColors.CyanDeep.copy(alpha = 0.72f), HeadingColors.DeepNavy),
+            center = Offset(center.x - coreR * 0.16f, center.y - coreR * 0.16f),
             radius = coreR
         ),
         radius = coreR,
         center = center
     )
-    drawCircle(color = HeadingColors.CyanBright.copy(alpha = 0.75f), radius = coreR, center = center, style = Stroke(1.5.dp.toPx()))
+    drawCircle(color = accentColor.copy(alpha = 0.85f), radius = coreR, center = center, style = Stroke(1.5.dp.toPx()))
+    drawCircle(color = HeadingColors.CyanGlow.copy(alpha = 0.85f), radius = coreR * 0.18f, center = center)
 }
 
 private fun DrawScope.drawSonarMatrixCore(

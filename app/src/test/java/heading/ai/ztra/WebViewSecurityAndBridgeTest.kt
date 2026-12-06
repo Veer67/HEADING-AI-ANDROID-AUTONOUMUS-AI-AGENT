@@ -24,10 +24,10 @@ import org.robolectric.annotation.Config
 class WebViewSecurityAndBridgeTest {
 
     @Test
-    fun appPreferences_defaultsToRestoredMilestone2WebViewHud() {
+    fun appPreferences_defaultsToUnifiedComposeCyberJarvisHud() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = AppPreferences(context)
-        assertFalse("Primary UI must default to restored Milestone 2 HUD", prefs.useComposeUi)
+        assertTrue("Primary UI must default to Unified Compose Cyber-Jarvis HUD", prefs.useComposeUi)
         assertTrue("Task Progress HUD should be enabled by default", prefs.taskHudEnabled)
     }
 
@@ -78,7 +78,31 @@ class WebViewSecurityAndBridgeTest {
     }
 
     @Test
-    fun mainActivity_mountsMilestone2WebViewHudVisiblyByDefaultAndHidesComposeView() {
+    fun mainActivity_mountsUnifiedComposeHudVisiblyByDefaultAndHidesWebView() {
+        val prefs = AppPreferences(ApplicationProvider.getApplicationContext())
+        val prevReduced = prefs.reducedMotion
+        val prevCompose = prefs.useComposeUi
+        prefs.useComposeUi = true
+        prefs.reducedMotion = true
+        try {
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            val activity = controller.get()
+
+            val orbWebView = activity.findViewById<WebView>(R.id.webViewOrb)
+            val composeView = activity.findViewById<View>(R.id.composeView)
+
+            assertNotNull(composeView)
+            assertEquals(View.VISIBLE, composeView.visibility)
+            assertNotNull(orbWebView)
+            assertEquals(View.GONE, orbWebView.visibility)
+        } finally {
+            prefs.reducedMotion = prevReduced
+            prefs.useComposeUi = prevCompose
+        }
+    }
+
+    @Test
+    fun mainActivity_mountsMilestone2WebViewHudWhenLegacyFallbackEnabled() {
         val prefs = AppPreferences(ApplicationProvider.getApplicationContext())
         val prevReduced = prefs.reducedMotion
         val prevCompose = prefs.useComposeUi

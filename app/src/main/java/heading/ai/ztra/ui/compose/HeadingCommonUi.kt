@@ -59,9 +59,12 @@ import heading.ai.ztra.ui.theme.HeadingThemeRegistry
 
 enum class HeadingScreen {
     HOME, CHAT_LANDING, CHAT, HUB, SETTINGS, AI_MODELS, TASKS,
-    VOICE, VOICE_ASSISTANT, PROVIDERS, TOOLS_HUB, TOOLS, SKILLS, VOICE_LIBRARY,
+    VOICE, VOICE_ASSISTANT, VOICE_ENROLLMENT, PROVIDERS, TOOLS_HUB, TOOLS, SKILLS, VOICE_LIBRARY,
     MEMORY, DEVICE_INTEL, PERMISSIONS, SCREEN_AWARENESS, DIAGNOSTICS,
-    MCP_HUB, UBUNTU_CONTROL, APPEARANCE, CHAT_DATA, NOTIFICATIONS, APP_INFO
+    MCP_HUB, UBUNTU_CONTROL, BROWSER, IMAGE_STUDIO, TERMUX_BRIDGE,
+    APPEARANCE, CHAT_DATA, NOTIFICATIONS, APP_INFO,
+    AGENT_HUB, WORKFLOW_STUDIO, OFFLINE_AI, DESKTOP_CONNECTION, DESKTOP_AGENT,
+    VIEWER_3D, PROJECTS, AUTOMATION_SCHEDULE, AI_SETTINGS, DEVICE_SETTINGS, PRIVACY_SECURITY
 }
 
 @Composable
@@ -74,15 +77,15 @@ fun HeadingWordmark(
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
         Text(
             text = buildAnnotatedString {
-                withStyle(SpanStyle(color = HeadingColors.TextPrimary, fontWeight = FontWeight.ExtraBold)) {
+                withStyle(SpanStyle(color = HeadingColors.TextPrimary, fontWeight = FontWeight.Bold)) {
                     append(titleLeft)
                 }
-                withStyle(SpanStyle(color = HeadingColors.CyanGlow, fontWeight = FontWeight.ExtraBold)) {
+                withStyle(SpanStyle(color = HeadingColors.CyanGlow, fontWeight = FontWeight.Bold)) {
                     append(titleRight)
                 }
             },
-            fontSize = 19.sp,
-            letterSpacing = 1.6.sp,
+            fontSize = 18.sp,
+            letterSpacing = 0.6.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -92,8 +95,8 @@ fun HeadingWordmark(
                 text = subtitle,
                 color = HeadingColors.TextMuted,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.8.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.0.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -140,9 +143,9 @@ fun HeadingTopBar(
                 Text(
                     text = title,
                     color = HeadingColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -169,14 +172,15 @@ fun HeadingTopBar(
     }
 }
 
-/**
- * Custom cached Canvas modifier adding Image 2's double hairline inner HUD contour + corner flare glints.
- */
 fun Modifier.hudFrameDecoration(
     chamferDp: Dp = 12.dp,
     accentColor: Color = HeadingColors.CyanBright
 ): Modifier {
-    val useCutCorners = HeadingThemeRegistry.activeStyle.useCutCorners
+    val activeStyle = HeadingThemeRegistry.activeStyle
+    if (activeStyle == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL) {
+        return this
+    }
+    val useCutCorners = activeStyle.useCutCorners
     return drawWithCache {
         val c = chamferDp.toPx()
         val w = size.width
@@ -214,24 +218,24 @@ fun Modifier.hudFrameDecoration(
     }
 }
 
-/**
- * Reference Image 2 chamfered octagonal HUD container with luminous cyan edge styling.
- */
 @Composable
 fun HudCard(
     modifier: Modifier = Modifier,
     borderColor: Color = HeadingColors.BorderCyan,
     chamferDp: Int = 12,
-    horizontalPadding: Dp = 13.dp,
-    verticalPadding: Dp = 11.dp,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 12.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = HeadingHudShape(chamferDp.dp)
+    val isMinimal = HeadingThemeRegistry.activeStyle == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
+    val borderStrokeWidth = if (isMinimal) 1.dp else 1.35.dp
     val base = modifier
         .fillMaxWidth()
+        .clip(shape)
         .background(HeadingBrushes.CardBackgroundGradient, shape)
-        .border(1.3.dp, borderColor, shape)
+        .border(borderStrokeWidth, borderColor, shape)
         .hudFrameDecoration(chamferDp = chamferDp.dp, accentColor = borderColor)
 
     val interactive = if (onClick != null) {
@@ -246,9 +250,6 @@ fun HudCard(
     )
 }
 
-/**
- * Unified chamfered segmented tab bar matching Reference Image 1 (AI Models Installed/Discover & Task Execution Online/Hybrid/Offline).
- */
 @Composable
 fun HeadingSegmentedTabBar(
     tabs: List<Triple<String, Boolean, String>>,
@@ -259,32 +260,33 @@ fun HeadingSegmentedTabBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(HeadingColors.SurfaceCard, shape)
-            .border(1.25.dp, HeadingColors.BorderCyan, shape)
+            .clip(shape)
+            .background(HeadingColors.DeepNavy, shape)
+            .border(1.dp, HeadingColors.BorderCyan, shape)
     ) {
         tabs.forEachIndexed { idx, (label, selected, tag) ->
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 42.dp)
+                    .defaultMinSize(minHeight = 44.dp)
                     .background(
-                        if (selected) HeadingColors.CyanCore.copy(alpha = 0.28f) else Color.Transparent
+                        if (selected) HeadingColors.SurfaceElevated else Color.Transparent
                     )
                     .drawBehind {
                         if (selected) {
                             drawLine(
                                 color = HeadingColors.CyanGlow,
-                                start = Offset(6.dp.toPx(), size.height - 1.dp.toPx()),
-                                end = Offset(size.width - 6.dp.toPx(), size.height - 1.dp.toPx()),
+                                start = Offset(12.dp.toPx(), size.height - 1.5.dp.toPx()),
+                                end = Offset(size.width - 12.dp.toPx(), size.height - 1.5.dp.toPx()),
                                 strokeWidth = 2.dp.toPx(),
                                 cap = StrokeCap.Round
                             )
                         }
                         if (idx < tabs.lastIndex) {
                             drawLine(
-                                color = HeadingColors.BorderCyan.copy(alpha = 0.7f),
-                                start = Offset(size.width, 6.dp.toPx()),
-                                end = Offset(size.width, size.height - 6.dp.toPx()),
+                                color = HeadingColors.BorderCyan.copy(alpha = 0.65f),
+                                start = Offset(size.width, 8.dp.toPx()),
+                                end = Offset(size.width, size.height - 8.dp.toPx()),
                                 strokeWidth = 1.dp.toPx()
                             )
                         }
@@ -297,7 +299,9 @@ fun HeadingSegmentedTabBar(
                     text = label,
                     color = if (selected) HeadingColors.TextPrimary else HeadingColors.TextMuted,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -311,28 +315,28 @@ fun HeadingPrimaryButton(
     modifier: Modifier = Modifier,
     testTag: String? = null
 ) {
-    val shape = HeadingHudShape(10.dp)
+    val isMinimal = HeadingThemeRegistry.activeStyle == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
+    val pillShape = if (isMinimal) RoundedCornerShape(12.dp) else RoundedCornerShape(50)
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-        shape = shape,
+        shape = pillShape,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 50.dp)
-            .clip(shape)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(pillShape)
             .background(HeadingBrushes.PrimaryCtaGradient)
-            .border(1.3.dp, HeadingColors.CyanBright.copy(alpha = 0.92f), shape)
-            .hudFrameDecoration(chamferDp = 10.dp, accentColor = Color.White.copy(alpha = 0.88f))
+            .border(1.dp, if (isMinimal) HeadingColors.CyanGlow.copy(alpha = 0.45f) else HeadingColors.CyanBright.copy(alpha = 0.94f), pillShape)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Text(
             text = text,
             color = HeadingColors.TextPrimary,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
         )
     }
 }
@@ -344,9 +348,9 @@ fun HeadingStatusPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = accent.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
-        shape = RoundedCornerShape(10.dp),
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(50),
         modifier = modifier
     ) {
         Row(
@@ -356,14 +360,14 @@ fun HeadingStatusPill(
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .background(accent, RoundedCornerShape(50))
+                    .background(accent, CircleShape)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = text,
                 color = accent,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -377,16 +381,28 @@ fun HudSquareIconBadge(
     iconSize: Dp = 20.dp,
     modifier: Modifier = Modifier
 ) {
+    val isMinimal = HeadingThemeRegistry.activeStyle == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
     val badgeShape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
             .size(size)
             .clip(badgeShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF1A8BFF), Color(0xFF0A4EB8), Color(0xFF062C75))))
-            .border(1.2.dp, HeadingColors.CyanBright.copy(alpha = 0.85f), badgeShape),
+            .background(
+                if (isMinimal) {
+                    Brush.linearGradient(listOf(HeadingColors.SurfaceElevated, HeadingColors.DeepNavy))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF21A6FF), Color(0xFF0A5CE0), Color(0xFF062C7A)))
+                }
+            )
+            .border(1.dp, if (isMinimal) HeadingColors.BorderCyanBright else HeadingColors.CyanBright.copy(alpha = 0.9f), badgeShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(imageVector = icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(iconSize))
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isMinimal) HeadingColors.CyanGlow else Color.White,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
 

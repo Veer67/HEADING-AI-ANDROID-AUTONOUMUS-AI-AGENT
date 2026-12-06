@@ -41,13 +41,13 @@ class ExpandedFeaturesTest {
     @Test
     fun toolRegistry_countsReadWriteAgent_andFiltersSearch() {
         val all = HeadingToolRegistry.getAllTools()
-        assertEquals(48, all.size)
+        assertEquals(57, all.size)
         assertEquals(all.size, HeadingToolRegistry.getDynamicToolCount())
 
         val read = HeadingToolRegistry.filterTools("READ", "")
         val write = HeadingToolRegistry.filterTools("WRITE", "")
-        assertEquals(17, read.size)
-        assertEquals(31, write.size)
+        assertEquals(19, read.size)
+        assertEquals(38, write.size)
         assertEquals(all.size, read.size + write.size)
         assertTrue(read.all { it.accessType == ToolAccessType.READ })
         assertTrue(write.all { it.accessType == ToolAccessType.WRITE || it.accessType == ToolAccessType.AGENT })

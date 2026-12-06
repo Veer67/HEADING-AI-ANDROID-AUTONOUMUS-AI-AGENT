@@ -163,8 +163,8 @@ fun OnlineOfflineModeBar(
             ),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 42.dp)
+                .weight(1.25f)
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("home_mode_online_pill")
         ) {
             Row(
@@ -175,20 +175,20 @@ fun OnlineOfflineModeBar(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
-                            .size(9.dp)
-                            .background(if (!offlineActive) HeadingColors.CyanBright else HeadingColors.TextSubtle, CircleShape)
+                            .size(8.dp)
+                            .background(if (!offlineActive) HeadingColors.NeonGreen else HeadingColors.TextSubtle, CircleShape)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Default.Cloud,
                         contentDescription = null,
                         tint = if (!offlineActive) HeadingColors.CyanBright else HeadingColors.TextMuted,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text(
-                            text = "Online",
+                            text = if (offlineActive) "Tap for Online" else "Online AI",
                             color = HeadingColors.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -205,7 +205,7 @@ fun OnlineOfflineModeBar(
                 }
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Switch provider",
+                    contentDescription = "Switch AI provider",
                     tint = HeadingColors.CyanBright,
                     modifier = Modifier.size(16.dp)
                 )
@@ -221,12 +221,12 @@ fun OnlineOfflineModeBar(
             ),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 42.dp)
+                .weight(0.9f)
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("home_mode_offline_pill")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -238,7 +238,7 @@ fun OnlineOfflineModeBar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (networkMode == NetworkMode.OFFLINE_ONLY) "Offline Only" else "Offline Policy",
+                    text = if (networkMode == NetworkMode.OFFLINE_ONLY) "Offline On" else "Offline",
                     color = if (offlineActive) HeadingColors.TelemetryGold else HeadingColors.TextPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,

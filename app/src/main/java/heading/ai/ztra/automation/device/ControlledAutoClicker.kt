@@ -66,6 +66,9 @@ class ControlledAutoClicker(
     @Volatile
     private var isPausedFlag = false
 
+    @Volatile
+    private var stopRequested = false
+
     fun validateConfig(config: AutoClickerConfig): Result<AutoClickerConfig> {
         if (config.intervalMs < AutoClickerState.MIN_INTERVAL_MS) {
             return Result.failure(
@@ -109,6 +112,7 @@ class ControlledAutoClicker(
 
         runnerJob?.cancel()
         isPausedFlag = false
+        stopRequested = false
         val startedAt = System.currentTimeMillis()
         _state.value = AutoClickerState(
             status = AutoClickerStatus.RUNNING,
@@ -123,12 +127,14 @@ class ControlledAutoClicker(
 
         runnerJob = scope.launch {
             var count = 0
-            while (isActive && count < valid.maxRepeats) {
+            while (isActive && !stopRequested && count < valid.maxRepeats) {
                 if (System.currentTimeMillis() - startedAt >= valid.maxDurationMs) {
-                    _state.value = _state.value.copy(
-                        status = AutoClickerStatus.COMPLETED,
-                        activeIndicatorVisible = false
-                    )
+                    if (!stopRequested) {
+                        _state.value = _state.value.copy(
+                            status = AutoClickerStatus.COMPLETED,
+                            activeIndicatorVisible = false
+                        )
+                    }
                     return@launch
                 }
                 if (isPausedFlag) {
@@ -139,15 +145,18 @@ class ControlledAutoClicker(
                 val currentPkg = foregroundPackageProvider() ?: valid.targetPackage
                 val policy = SafetyPolicyEngine.evaluateAction("tap", targetPackage = currentPkg)
                 if (!policy.allowed) {
-                    _state.value = _state.value.copy(
-                        status = AutoClickerStatus.BLOCKED,
-                        blockerReason = policy.reason,
-                        activeIndicatorVisible = false
-                    )
+                    if (!stopRequested) {
+                        _state.value = _state.value.copy(
+                            status = AutoClickerStatus.BLOCKED,
+                            blockerReason = policy.reason,
+                            activeIndicatorVisible = false
+                        )
+                    }
                     return@launch
                 }
 
                 val ok = dispatchTap(valid.targetX, valid.targetY)
+                if (stopRequested) return@launch
                 if (!ok) {
                     _state.value = _state.value.copy(
                         status = AutoClickerStatus.STOPPED,
@@ -157,15 +166,19 @@ class ControlledAutoClicker(
                     return@launch
                 }
                 count++
-                _state.value = _state.value.copy(completedTaps = count)
+                if (!stopRequested) {
+                    _state.value = _state.value.copy(completedTaps = count)
+                }
                 if (count < valid.maxRepeats) {
                     delay(valid.intervalMs)
                 }
             }
-            _state.value = _state.value.copy(
-                status = AutoClickerStatus.COMPLETED,
-                activeIndicatorVisible = false
-            )
+            if (!stopRequested) {
+                _state.value = _state.value.copy(
+                    status = AutoClickerStatus.COMPLETED,
+                    activeIndicatorVisible = false
+                )
+            }
         }
 
         return Result.success(_state.value)
@@ -186,6 +199,7 @@ class ControlledAutoClicker(
     }
 
     fun emergencyStop(reason: String = "Emergency stopped by user") {
+        stopRequested = true
         runnerJob?.cancel()
         runnerJob = null
         isPausedFlag = false

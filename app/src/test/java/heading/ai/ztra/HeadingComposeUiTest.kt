@@ -30,6 +30,8 @@ class HeadingComposeUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("top_menu_button").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_nav_hub").performClick()
+        composeRule.waitForIdle()
     }
 
     @Test

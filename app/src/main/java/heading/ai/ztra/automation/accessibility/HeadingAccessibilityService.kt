@@ -77,6 +77,10 @@ class HeadingAccessibilityService : AccessibilityService() {
     var lastSelfActionTimestampMs: Long = 0L
         private set
 
+    @Volatile
+    var lastUiEventTimestampMs: Long = 0L
+        private set
+
     private val pendingGestureContinuations = Collections.synchronizedSet(mutableSetOf<CancellableContinuation<Boolean>>())
 
     fun recordSelfAction() {
@@ -85,6 +89,39 @@ class HeadingAccessibilityService : AccessibilityService() {
 
     fun isRecentSelfAction(windowMs: Long = 800L): Boolean =
         (System.currentTimeMillis() - lastSelfActionTimestampMs) <= windowMs
+
+    /**
+     * Event-driven transition wait: resolves immediately once the Accessibility tree emits a new
+     * window/content/focus update after [baselineEventMs] (once [minDelayMs] has elapsed), rather
+     * than burning full fixed sleeps.
+     */
+    suspend fun awaitUiTransition(
+        baselineEventMs: Long,
+        minDelayMs: Long = 50L,
+        maxWaitMs: Long = 260L,
+        expectedPackageSubstring: String? = null
+    ): Boolean {
+        val started = System.currentTimeMillis()
+        if (minDelayMs > 0L) {
+            kotlinx.coroutines.delay(minDelayMs)
+        }
+        while (true) {
+            val eventChanged = lastUiEventTimestampMs > baselineEventMs
+            val pkgMatches = if (expectedPackageSubstring.isNullOrBlank()) {
+                true
+            } else {
+                currentForegroundPackage()?.contains(expectedPackageSubstring, ignoreCase = true) == true
+            }
+            if (eventChanged && pkgMatches) {
+                return true
+            }
+            val elapsed = System.currentTimeMillis() - started
+            if (elapsed >= maxWaitMs) {
+                return eventChanged
+            }
+            kotlinx.coroutines.delay(25L)
+        }
+    }
 
     private var isWaitingForWhatsAppSend = false
     private var pendingWhatsAppMessage: String? = null
@@ -131,12 +168,23 @@ class HeadingAccessibilityService : AccessibilityService() {
         pointerControllerOrNull()?.showSwipe(sx, sy, ex, ey, label)
     }
 
+    private fun notifyCursorBlocked(x: Float, y: Float, label: String = "BLOCKED", bounds: Rect? = null) {
+        pointerControllerOrNull()?.showBlockedAt(x, y, label, bounds)
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        AccessibilityCommandBridge.markServiceConnected(true)
         Log.i(TAG, "HeadingAccessibilityService connected and active")
         initAutomationCursorOverlay()
         ensureHeadingServiceActive()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        AccessibilityCommandBridge.markServiceConnected(false)
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
     }
 
     private fun initAutomationCursorOverlay() {
@@ -146,7 +194,7 @@ class HeadingAccessibilityService : AccessibilityService() {
         val overlay = AutomationCursorOverlay(
             context = this,
             preferences = app.preferences,
-            preferAccessibilityOverlay = true
+            preferAccessibilityOverlay = app.preferences.cursorUseAccessibilityOverlay
         )
         cursorOverlay = overlay
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -174,6 +222,15 @@ class HeadingAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val eventType = event?.eventType ?: 0
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        ) {
+            lastUiEventTimestampMs = System.currentTimeMillis()
+        }
         val pkg = event?.packageName?.toString() ?: return
 
         if (isWaitingForWhatsAppSend && (pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b")) {
@@ -234,6 +291,7 @@ class HeadingAccessibilityService : AccessibilityService() {
         cursorScope = null
         cursorOverlay?.detach()
         cursorOverlay = null
+        AccessibilityCommandBridge.markServiceConnected(false)
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -250,11 +308,11 @@ class HeadingAccessibilityService : AccessibilityService() {
         Log.i(TAG, "Armed for WhatsApp auto-send (has text=${!targetText.isNullOrBlank()})")
 
         // Rapid polling to catch WhatsApp UI as soon as it renders
-        handler.postDelayed({ pollWhatsAppSend(1) }, 600)
+        handler.postDelayed({ pollWhatsAppSend(1) }, 160)
     }
 
     private fun pollWhatsAppSend(attempt: Int) {
-        if (!isWaitingForWhatsAppSend || attempt > 12) {
+        if (!isWaitingForWhatsAppSend || attempt > 16) {
             isWaitingForWhatsAppSend = false
             pendingWhatsAppMessage = null
             return
@@ -273,7 +331,7 @@ class HeadingAccessibilityService : AccessibilityService() {
             }
         }
 
-        val delay = if (attempt < 3) 400L else 600L
+        val delay = if (attempt < 5) 140L else 220L
         handler.postDelayed({ pollWhatsAppSend(attempt + 1) }, delay)
     }
 
@@ -350,7 +408,7 @@ class HeadingAccessibilityService : AccessibilityService() {
                     isWaitingForWhatsAppSend = false
                     pendingWhatsAppMessage = null
                 }
-            }, 300)
+            }, 120)
         }
 
         return clicked
@@ -992,7 +1050,7 @@ class HeadingAccessibilityService : AccessibilityService() {
                 recordSelfAction()
                 val path = Path().apply { moveTo(x, y) }
                 val gesture = GestureDescription.Builder()
-                    .addStroke(GestureDescription.StrokeDescription(path, 0, 60))
+                    .addStroke(GestureDescription.StrokeDescription(path, 0, 32))
                     .build()
                 dispatchGesture(gesture, null, null)
             } catch (e: Exception) {
@@ -1155,11 +1213,11 @@ class HeadingAccessibilityService : AccessibilityService() {
                 }
 
                 attempts++
-                if (attempts < 14) {
-                    mainHandler.postDelayed(this, 300)
+                if (attempts < 20) {
+                    mainHandler.postDelayed(this, 140)
                 }
             }
-        }, 500)
+        }, 160)
     }
 
     private fun findWhatsAppSendButton(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -1209,11 +1267,11 @@ class HeadingAccessibilityService : AccessibilityService() {
                 }
 
                 attempts++
-                if (attempts < 16) {
-                    mainHandler.postDelayed(this, 350)
+                if (attempts < 22) {
+                    mainHandler.postDelayed(this, 160)
                 }
             }
-        }, 500)
+        }, 180)
     }
 
     private fun tapDirectOrImmediateClickable(node: AccessibilityNodeInfo): Boolean {
@@ -1368,9 +1426,9 @@ class HeadingAccessibilityService : AccessibilityService() {
             else -> height * 0.28f
         }
         val durationMs = when (distance.lowercase()) {
-            "small" -> 600L  // Slow, controlled drag with ZERO fling momentum
-            "large" -> 400L
-            else -> 550L
+            "small" -> 250L  // Crisp controlled drag with minimal overshoot
+            "large" -> 180L
+            else -> 220L
         }
 
         val (startX, startY, endX, endY) = when (direction.lowercase()) {
@@ -1512,11 +1570,16 @@ class HeadingAccessibilityService : AccessibilityService() {
     }
 
     private fun restoreClipboardDelayed(previousClip: ClipData?) {
-        if (previousClip == null) return
         handler.postDelayed({
             try {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(previousClip)
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@postDelayed
+                if (previousClip != null) {
+                    cm.setPrimaryClip(previousClip)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    cm.clearPrimaryClip()
+                } else {
+                    cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                }
             } catch (_: Exception) {
             }
         }, 700L)
@@ -1539,26 +1602,56 @@ class HeadingAccessibilityService : AccessibilityService() {
         targetRect: Rect? = null,
         submit: Boolean = false,
         clearFirst: Boolean = false
-    ): Boolean {
-        Log.i(TAG, "smartTypeText starting len=${textToType.length}, targetRect=$targetRect, submit=$submit, clearFirst=$clearFirst")
+    ): Boolean = smartTypeTextDetailed(textToType, targetRect, submit, clearFirst).success
 
-        // Step 1: Move automation cursor to target field & tap/focus it so dynamic inputs/IME activate
+    fun smartTypeTextDetailed(
+        textToType: String,
+        targetRect: Rect? = null,
+        submit: Boolean = false,
+        clearFirst: Boolean = false
+    ): TextInputOutcome {
+        Log.i(TAG, "smartTypeTextDetailed starting len=${textToType.length}, targetRect=$targetRect, submit=$submit, clearFirst=$clearFirst")
+
+        // Step 1: Resolve/focus input field immediately, tapping target only when needed
         if (targetRect != null && targetRect.width() > 0 && targetRect.height() > 0) {
-            performClickAtRect(targetRect, "FOCUS")
-            getAppRootNode()?.let { rootBeforeFocus ->
-                findNodeCoveringRect(rootBeforeFocus, targetRect)?.let { hit ->
+            val rootBeforeFocus = getAppRootNode()
+            val directHit = rootBeforeFocus?.let { findBestEditableNearRect(it, targetRect) ?: findNodeCoveringRect(it, targetRect) }
+            if (directHit != null && AccessibilityCommandBridge.isSecureOrSensitiveNode(directHit)) {
+                val blockedBounds = Rect().also { directHit.getBoundsInScreen(it) }
+                    .takeIf { it.width() > 0 && it.height() > 0 } ?: targetRect
+                notifyCursorBlocked(blockedBounds.exactCenterX(), blockedBounds.exactCenterY(), "BLOCKED", blockedBounds)
+                return TextInputOutcome(
+                    success = false,
+                    failureCode = "BLOCKED_SECURE_FIELD",
+                    message = "Refused text entry: password, PIN, OTP, and payment fields are never filled automatically.",
+                    fieldLabel = AccessibilityCommandBridge.describeNodeLabel(directHit),
+                    isEditable = false
+                )
+            }
+            val alreadyFocused = directHit?.isFocused == true
+            if (!alreadyFocused) {
+                val baselineEvent = lastUiEventTimestampMs
+                performClickAtRect(targetRect, "FOCUS")
+                if (directHit != null) {
                     runCatching {
-                        hit.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                        hit.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                        directHit.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        directHit.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                    }
+                }
+                val waitDeadline = System.currentTimeMillis() + 150L
+                while (System.currentTimeMillis() < waitDeadline) {
+                    Thread.sleep(30)
+                    if (lastUiEventTimestampMs > baselineEvent || directHit?.isFocused == true) {
+                        break
                     }
                 }
             }
-            Thread.sleep(380)
         }
 
         // Step 2: Re-resolve the live application window & editable node AFTER focus tap
-        val appRoot = getAppRootNode() ?: getActiveRootNode() ?: return false
-        var candidateNode: AccessibilityNodeInfo? = null
+        val appRoot = getAppRootNode() ?: getActiveRootNode()
+            ?: return TextInputOutcome(false, "NO_ACTIVE_WINDOW", "No accessible application window is currently available.")
+        var candidateNode: AccessibilityNodeInfo?
 
         val liveFocused = appRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (targetRect != null && targetRect.width() > 0) {
@@ -1576,15 +1669,61 @@ class HeadingAccessibilityService : AccessibilityService() {
             }
         }
 
+        if (candidateNode == null && targetRect == null) {
+            return TextInputOutcome(
+                success = false,
+                failureCode = "NO_EDITABLE_FIELD",
+                message = "No editable or focused text field was detected in the active window.",
+                isEditable = false
+            )
+        }
+
+        val fieldLabel = AccessibilityCommandBridge.describeNodeLabel(candidateNode)
+        if (candidateNode != null && AccessibilityCommandBridge.isSecureOrSensitiveNode(candidateNode)) {
+            val blockedBounds = Rect().also { candidateNode.getBoundsInScreen(it) }
+                .takeIf { it.width() > 0 && it.height() > 0 } ?: targetRect
+            if (blockedBounds != null) {
+                notifyCursorBlocked(blockedBounds.exactCenterX(), blockedBounds.exactCenterY(), "BLOCKED", blockedBounds)
+            }
+            return TextInputOutcome(
+                success = false,
+                failureCode = "BLOCKED_SECURE_FIELD",
+                message = "Refused text entry: password, PIN, OTP, and payment fields are never automated.",
+                fieldLabel = fieldLabel,
+                isEditable = false
+            )
+        }
+        if (candidateNode != null && !candidateNode.isEnabled) {
+            return TextInputOutcome(
+                success = false,
+                failureCode = "FIELD_DISABLED",
+                message = "Target field '$fieldLabel' is disabled and cannot accept input.",
+                fieldLabel = fieldLabel,
+                isEditable = false
+            )
+        }
+        val editableCapable = candidateNode?.let { isNodeInputCapable(it) } ?: false
+        if (candidateNode != null && !editableCapable && targetRect == null) {
+            return TextInputOutcome(
+                success = false,
+                failureCode = "NOT_EDITABLE",
+                message = "Focused node '$fieldLabel' is read-only and does not accept text input.",
+                fieldLabel = fieldLabel,
+                isEditable = false
+            )
+        }
+
         // Compute live screen rect for the Automation Cursor typing highlight
         val liveRect = Rect()
         if (candidateNode != null) {
             candidateNode.getBoundsInScreen(liveRect)
-            runCatching {
-                candidateNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                candidateNode.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+            if (!candidateNode.isFocused) {
+                runCatching {
+                    candidateNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                    candidateNode.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+                }
+                Thread.sleep(25)
             }
-            Thread.sleep(60)
         } else if (targetRect != null) {
             liveRect.set(targetRect)
         }
@@ -1598,14 +1737,16 @@ class HeadingAccessibilityService : AccessibilityService() {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
                 }
                 candidateNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, clearArgs)
-                Thread.sleep(60)
+                Thread.sleep(20)
             }
         }
 
         var textSetSuccessfully = false
+        var methodUsed = ""
+        var readBackVerified = false
 
-        // Step 3: Tier 1 - ACTION_SET_TEXT + read-back verification
-        if (candidateNode != null) {
+        // Step 3: Tier 1 - ACTION_SET_TEXT + read-back verification (never bypass password checks)
+        if (candidateNode != null && !AccessibilityCommandBridge.isSecureOrSensitiveNode(candidateNode)) {
             try {
                 val beforeText = candidateNode.text?.toString()?.trim().orEmpty()
                 val args = Bundle().apply {
@@ -1613,10 +1754,16 @@ class HeadingAccessibilityService : AccessibilityService() {
                 }
                 val setRes = candidateNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
                 if (setRes) {
-                    Thread.sleep(90)
-                    val verified = verifyNodeHasText(candidateNode, textToType)
-                    if (verified || candidateNode.isPassword || beforeText != candidateNode.text?.toString()?.trim().orEmpty()) {
+                    Thread.sleep(25)
+                    var verified = verifyNodeHasText(candidateNode, textToType)
+                    if (!verified) {
+                        Thread.sleep(30)
+                        verified = verifyNodeHasText(candidateNode, textToType)
+                    }
+                    if (verified || beforeText != candidateNode.text?.toString()?.trim().orEmpty()) {
                         textSetSuccessfully = true
+                        readBackVerified = verified
+                        methodUsed = "ACTION_SET_TEXT"
                         Log.i(TAG, "ACTION_SET_TEXT verified for '$textToType' (verified=$verified)")
                     } else {
                         Log.w(TAG, "ACTION_SET_TEXT returned true but node text stayed unchanged; falling back to Clipboard Paste")
@@ -1628,10 +1775,13 @@ class HeadingAccessibilityService : AccessibilityService() {
         }
 
         // Step 4: Tier 2 - Put text onto Clipboard FIRST, then ACTION_PASTE
+        var usedTempClipboard = false
         var previousClip: ClipData? = null
-        if (!textSetSuccessfully) {
+        val candidateIsSafe = candidateNode == null || !AccessibilityCommandBridge.isSecureOrSensitiveNode(candidateNode)
+        if (!textSetSuccessfully && candidateIsSafe) {
             previousClip = setClipboardTextSync(textToType)
-            Thread.sleep(60)
+            usedTempClipboard = true
+            Thread.sleep(25)
             try {
                 var pasteRes = candidateNode?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true
                 if (!pasteRes && candidateNode != null) {
@@ -1642,7 +1792,7 @@ class HeadingAccessibilityService : AccessibilityService() {
                     val freshRoot = getAppRootNode() ?: getActiveRootNode()
                     val focused = freshRoot?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                         ?: freshRoot?.let { findNodeWithInputFocus(it) }
-                    if (focused != null && focused != candidateNode) {
+                    if (focused != null && focused != candidateNode && !AccessibilityCommandBridge.isSecureOrSensitiveNode(focused)) {
                         pasteRes = focused.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
                             focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PASTE.id)
                         if (pasteRes) candidateNode = focused
@@ -1650,8 +1800,10 @@ class HeadingAccessibilityService : AccessibilityService() {
                 }
 
                 if (pasteRes) {
-                    Thread.sleep(100)
+                    Thread.sleep(35)
                     textSetSuccessfully = true
+                    readBackVerified = verifyNodeHasText(candidateNode, textToType)
+                    methodUsed = "CLIPBOARD_PASTE"
                     Log.i(TAG, "Clipboard + ACTION_PASTE succeeded for '$textToType'")
                 }
             } catch (e: Exception) {
@@ -1660,7 +1812,7 @@ class HeadingAccessibilityService : AccessibilityService() {
         }
 
         // Step 5: Tier 3 - Keyboard / IME clipboard suggestion chip across all windows
-        if (!textSetSuccessfully) {
+        if (!textSetSuccessfully && candidateIsSafe) {
             try {
                 val chipNode = findClipboardSuggestionChipAcrossWindows(textToType)
                 if (chipNode != null) {
@@ -1670,7 +1822,10 @@ class HeadingAccessibilityService : AccessibilityService() {
                         notifyCursorTap(chipRect.exactCenterX(), chipRect.exactCenterY(), "PASTE CHIP", chipRect)
                     }
                     Log.i(TAG, "Found keyboard clipboard chip. Clicking to paste...")
-                    textSetSuccessfully = clickNodeAndTap(chipNode)
+                    if (clickNodeAndTap(chipNode)) {
+                        textSetSuccessfully = true
+                        methodUsed = "IME_CLIPBOARD_CHIP"
+                    }
                 }
             } catch (e: Exception) {
                 Log.d(TAG, "Keyboard chip check error: ${e.message}")
@@ -1679,16 +1834,19 @@ class HeadingAccessibilityService : AccessibilityService() {
 
         // Step 6: Tier 4 - Long-press target input rect to trigger native floating Paste popup
         val fallbackRect = liveRect.takeIf { it.width() > 0 && it.height() > 0 } ?: targetRect
-        if (!textSetSuccessfully && fallbackRect != null && fallbackRect.width() > 0) {
+        if (!textSetSuccessfully && candidateIsSafe && fallbackRect != null && fallbackRect.width() > 0) {
             Log.i(TAG, "Attempting long-press gesture on $fallbackRect to trigger floating Paste menu...")
-            textSetSuccessfully = performLongPressAndPaste(fallbackRect)
+            if (performLongPressAndPaste(fallbackRect)) {
+                textSetSuccessfully = true
+                methodUsed = "LONG_PRESS_PASTE"
+            }
         }
 
-        if (previousClip != null) {
+        if (usedTempClipboard) {
             restoreClipboardDelayed(previousClip)
         }
 
-        Log.i(TAG, "smartTypeText overall outcome: success=$textSetSuccessfully for '$textToType'")
+        Log.i(TAG, "smartTypeTextDetailed overall outcome: success=$textSetSuccessfully method=$methodUsed for '${fieldLabel.ifBlank { "field" }}'")
 
         // Step 7: Submit if requested and text landed
         if (submit && textSetSuccessfully) {
@@ -1713,11 +1871,31 @@ class HeadingAccessibilityService : AccessibilityService() {
                         }
                         clickNodeAndTap(submitNode)
                     }
-                }, 300)
+                }, 110)
             }
         }
 
-        return textSetSuccessfully
+        return if (textSetSuccessfully) {
+            TextInputOutcome(
+                success = true,
+                failureCode = "",
+                message = "Entered text into '${fieldLabel.ifBlank { "editable field" }}' via $methodUsed.",
+                fieldLabel = fieldLabel,
+                isEditable = true,
+                methodUsed = methodUsed,
+                readBackVerified = readBackVerified
+            )
+        } else {
+            TextInputOutcome(
+                success = false,
+                failureCode = "APP_BLOCKED_INPUT",
+                message = "Target application blocked accessibility text input on '${fieldLabel.ifBlank { "input control" }}'.",
+                fieldLabel = fieldLabel,
+                isEditable = editableCapable,
+                methodUsed = methodUsed,
+                readBackVerified = false
+            )
+        }
     }
 
     private fun findClipboardSuggestionChipAcrossWindows(textToType: String): AccessibilityNodeInfo? {
@@ -1741,7 +1919,7 @@ class HeadingAccessibilityService : AccessibilityService() {
         notifyCursorLongPress(clickX, clickY, "HOLD PASTE", targetRect)
         val path = Path().apply { moveTo(clickX, clickY) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 750))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 520))
             .build()
         try {
             recordSelfAction()
@@ -1751,11 +1929,15 @@ class HeadingAccessibilityService : AccessibilityService() {
             return false
         }
 
-        // Allow Android floating text selection toolbar to animate and display
-        Thread.sleep(600)
-
-        // Find "Paste" button across active windows (including floating popup windows)
-        val pasteNode = findPasteButtonAcrossWindows()
+        // Poll quickly for native floating text selection toolbar instead of fixed 600ms sleep
+        Thread.sleep(240)
+        var pasteNode = findPasteButtonAcrossWindows()
+        var waitLoops = 0
+        while (pasteNode == null && waitLoops < 6) {
+            Thread.sleep(60)
+            pasteNode = findPasteButtonAcrossWindows()
+            waitLoops++
+        }
         if (pasteNode != null) {
             val pasteRect = Rect()
             pasteNode.getBoundsInScreen(pasteRect)
@@ -1764,7 +1946,7 @@ class HeadingAccessibilityService : AccessibilityService() {
             }
             Log.i(TAG, "Found native Paste popup menu item: ${pasteNode.text ?: pasteNode.contentDescription}")
             val clicked = clickNodeAndTap(pasteNode)
-            Thread.sleep(250)
+            Thread.sleep(90)
             return clicked
         }
         return false
@@ -1919,7 +2101,7 @@ class HeadingAccessibilityService : AccessibilityService() {
             recordSelfAction()
             val path = Path().apply { moveTo(x, y) }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0, 55))
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 32))
                 .build()
             dispatchGesture(gesture, null, null)
         } catch (e: Exception) {
@@ -1928,7 +2110,7 @@ class HeadingAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun dispatchLongPress(x: Float, y: Float, durationMs: Long = 700L): Boolean {
+    fun dispatchLongPress(x: Float, y: Float, durationMs: Long = 520L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         notifyCursorLongPress(x, y, "HOLD")
         return try {
@@ -1945,12 +2127,12 @@ class HeadingAccessibilityService : AccessibilityService() {
         }
     }
 
-    suspend fun dispatchTapSuspended(x: Float, y: Float, timeoutMs: Long = 1500L): Boolean {
+    suspend fun dispatchTapSuspended(x: Float, y: Float, timeoutMs: Long = 1000L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         notifyCursorTap(x, y, "TAP")
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 55L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 32L))
             .build()
         return dispatchGestureSuspended(gesture, timeoutMs)
     }

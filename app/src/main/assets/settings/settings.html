@@ -721,6 +721,82 @@
     color: #8BE7FF;
   }
 
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .search-bar-wrap {
+    margin: 4px 0 14px;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .search-bar-wrap svg {
+    position: absolute;
+    left: 13px;
+    width: 17px;
+    height: 17px;
+    stroke: var(--red-ember);
+    pointer-events: none;
+  }
+  .search-settings-input {
+    width: 100%;
+    height: 44px;
+    padding: 8px 38px 8px 40px;
+    border-radius: 14px;
+    background: rgba(5, 21, 36, 0.92);
+    border: 1px solid rgba(0, 184, 255, 0.32);
+    color: var(--text-primary);
+    font-size: 0.86rem;
+    outline: none;
+  }
+  .search-settings-input:focus {
+    border-color: var(--red-core);
+    box-shadow: 0 0 14px rgba(0, 184, 255, 0.28);
+  }
+  .search-clear-btn {
+    position: absolute;
+    right: 6px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: none;
+    place-items: center;
+    cursor: pointer;
+  }
+  .search-clear-btn.visible { display: grid; }
+
+  .hub-stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .hub-stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(0, 184, 255, 0.11);
+    border: 1px solid rgba(0, 184, 255, 0.3);
+    color: #9ceeff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .hub-stat-pill.active {
+    border-color: rgba(0, 237, 172, 0.5);
+    background: rgba(0, 237, 172, 0.12);
+    color: #7df7d2;
+  }
+  .section.hidden-by-search {
+    display: none !important;
+  }
+
   #toast {
     position: fixed;
     bottom: 24px;
@@ -801,8 +877,15 @@
 
 <div class="container">
 
+  <div class="search-bar-wrap">
+    <svg fill="none" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+    <input class="search-settings-input" id="settingsSearchInput" type="search" placeholder="Search settings, desktop pairing, cursor, tools, memory..." aria-label="Search settings" oninput="filterSettingsSections(this.value)"/>
+    <button type="button" class="search-clear-btn" id="settingsSearchClear" onclick="clearSettingsSearch()" aria-label="Clear search">✕</button>
+  </div>
+  <div id="searchEmptyMsg" class="field-hint" style="display:none;text-align:center;margin:10px 0 18px;">No matching settings found. Try keywords like desktop, cursor, tools, memory, or offline.</div>
+
   <!-- 1. Gemini Live Connection -->
-  <div class="section">
+  <div class="section" data-keywords="gemini live api key neural model connection cloud">
     <div class="section-header">
       <div class="section-icon">
         <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
@@ -813,7 +896,7 @@
       <label class="field-label">Gemini API Key</label>
       <div class="api-key-row">
         <div class="input-wrapper">
-          <input class="text-input" id="apiKeyInput" placeholder="AIzaSy..." type="password" autocomplete="off"/>
+          <input class="text-input" id="apiKeyInput" placeholder="Enter new Gemini API key..." type="password" autocomplete="off" oninput="onGeminiKeyEdited()"/>
           <button class="input-icon-btn" onclick="toggleApiKeyVisibility()" title="Show/Hide API key" aria-label="Show or hide API key">
             <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -821,7 +904,8 @@
             </svg>
           </button>
         </div>
-        <button class="action-text-btn" onclick="pasteApiKey()">PASTE FROM CLIPBOARD</button>
+        <button class="action-text-btn" onclick="pasteApiKey()">PASTE</button>
+        <button class="action-text-btn" onclick="clearProviderKey('gemini')">CLEAR</button>
       </div>
 
       <div style="margin-top: 14px;">
@@ -837,7 +921,7 @@
   </div>
 
   <!-- 2. Voice & Persona -->
-  <div class="section">
+  <div class="section" data-keywords="voice timbre personality tone name vosk wake word cloning speech tts">
     <div class="section-header">
       <div class="section-icon">
         <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v5M8 23h8"/></svg>
@@ -871,38 +955,122 @@
         </div>
         <div class="field-hint">HEADING will address you respectfully using this name.</div>
       </div>
+
+      <div class="hub-stats-row" style="margin-top: 12px; margin-bottom: 0;">
+        <span class="hub-stat-pill" id="voskStatusPill">Offline Wake-Word: Checking...</span>
+      </div>
+      <button class="card-action-btn secondary" onclick="openHubTab('voice')">VOICE LIBRARY, VOSK &amp; ELEVENLABS</button>
     </div>
   </div>
 
-  <!-- 3. Memory Core -->
-  <div class="section">
+  <!-- 2B. Desktop Pairing & MCP Companion (Surfaced from Hub) -->
+  <div class="section" data-keywords="desktop pairing ubuntu lan companion mcp pin host terminal files processes">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </div>
+      <div class="section-title">Desktop Pairing &amp; MCP Companion</div>
+    </div>
+    <div class="card">
+      <div class="hub-stats-row">
+        <span class="hub-stat-pill" id="desktopStatusBadge">Desktop: Standby · 0 paired</span>
+        <span class="hub-stat-pill" id="mcpStatusBadge">MCP Host: Idle · 0 clients</span>
+      </div>
+      <div class="field-hint" style="margin-top:0;">Pair with your LAN desktop companion for workspace file inspection, process telemetry, and authenticated MCP tool routing.</div>
+      <div class="inline-btn-row">
+        <button class="card-action-btn primary" onclick="openHubTab('desktop')">DESKTOP PAIRING</button>
+        <button class="card-action-btn secondary" onclick="openHubTab('mcp')">MCP HOST &amp; PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2C. Automation, Virtual Cursor & Tools (Promoted from Advanced/Hub) -->
+  <div class="section" data-keywords="automation virtual cursor overlay robo hud tools skills autoclicker accessibility motion">
+    <div class="section-header">
+      <div class="section-icon">
+        <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      </div>
+      <div class="section-title">Automation, Virtual Cursor &amp; Tools</div>
+    </div>
+    <div class="card">
+      <div class="hub-stats-row">
+        <span class="hub-stat-pill" id="toolsCountBadge">Tools: 0 registered</span>
+        <span class="hub-stat-pill" id="skillsCountBadge">Skills: 0 workflows</span>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-label-area">
+          <div class="switch-title">Floating Overlay Robo &amp; Task HUD</div>
+          <div class="switch-subtitle">Show animated floating Robo when HEADING is active and track remaining task steps.</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="switchTaskHud" checked/>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-label-area">
+          <div class="switch-title">Virtual Cursor Overlay</div>
+          <div class="switch-subtitle">Show cyan on-screen pointer cursor while AI aims, taps, drags, and types.</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="switchAutomationCursor" checked/>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-label-area">
+          <div class="switch-title">Reduced Motion</div>
+          <div class="switch-subtitle">Minimize decorative animations across HUD and Settings.</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="switchReducedMotion" onchange="previewReducedMotion(this.checked)"/>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="inline-btn-row">
+        <button class="card-action-btn primary" onclick="openHubTab('tools')">TOOLS &amp; AUTO-CLICKER</button>
+        <button class="card-action-btn secondary" onclick="openHubTab('skills')">SKILLS STUDIO</button>
+      </div>
+      <button class="card-action-btn secondary" onclick="openAccessibilitySettings()">ACCESSIBILITY SERVICE SETTINGS</button>
+    </div>
+  </div>
+
+  <!-- 3. Memory Core & SAF Workspaces -->
+  <div class="section" data-keywords="memory core sqlite neural saf folders workspaces export clear json">
     <div class="section-header">
       <div class="section-icon">
         <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </div>
-      <div class="section-title">Memory Core</div>
+      <div class="section-title">Memory Core &amp; SAF Workspaces</div>
     </div>
     <div class="card">
-      <div class="memory-layout">
-        <div class="memory-copy">
-          <div class="switch-title">Persistent Neural Memory</div>
-          <div class="field-hint">HEADING remembers your routine, favorite songs, contacts, and preferences across restarts.</div>
-        </div>
-        <div class="memory-actions">
-          <button class="card-action-btn secondary" style="margin-top:0;" onclick="viewMemories()">VIEW MEMORIES</button>
-          <button class="card-action-btn danger" style="margin-top:0;" onclick="clearMemories()">CLEAR ALL</button>
-        </div>
+      <div class="hub-stats-row">
+        <span class="hub-stat-pill" id="memoryCountLabel">Memories: 0 stored</span>
+        <span class="hub-stat-pill" id="safCountLabel">SAF Folders: 0 linked</span>
+      </div>
+      <div class="field-hint" style="margin-top:0;">HEADING remembers your routine, contacts, and preferences locally, and reads only folders you explicitly grant via Storage Access Framework.</div>
+      <div class="inline-btn-row">
+        <button class="card-action-btn primary" onclick="viewMemories()">VIEW MEMORIES</button>
+        <button class="card-action-btn secondary" onclick="exportMemoriesJson()">EXPORT JSON</button>
+      </div>
+      <div class="inline-btn-row">
+        <button class="card-action-btn secondary" onclick="openHubTab('offline')">SAF WORKSPACES</button>
+        <button class="card-action-btn danger" onclick="clearMemories()">CLEAR ALL</button>
       </div>
     </div>
   </div>
 
-  <!-- 4. System Permissions -->
-  <div class="section">
+  <!-- 4. System Permissions & Diagnostics -->
+  <div class="section" data-keywords="permissions microphone notification overlay battery accessibility contacts diagnostics device intel">
     <div class="section-header">
       <div class="section-icon">
         <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
       </div>
-      <div class="section-title">System Permissions</div>
+      <div class="section-title">System Permissions &amp; Diagnostics</div>
     </div>
     <div class="card">
       <div class="perm-item">
@@ -962,11 +1130,15 @@
       </div>
 
       <button class="card-action-btn primary" onclick="grantAllPerms()">GRANT ALL PERMISSIONS</button>
+      <div class="inline-btn-row">
+        <button class="card-action-btn secondary" onclick="copyDiagnostics()">COPY DIAGNOSTICS</button>
+        <button class="card-action-btn secondary" onclick="openHubTab('device')">DEVICE INTEL</button>
+      </div>
     </div>
   </div>
 
   <!-- 5. Owner & Developer -->
-  <div class="section">
+  <div class="section" data-keywords="owner developer veer prajapati creator credits">
     <div class="owner-card">
       <div class="creator-title">Owner &amp; Developer</div>
       <div class="creator-name">Veer Prajapati</div>
@@ -984,7 +1156,7 @@
   </div>
 
   <!-- 6. Developer Social Links -->
-  <div class="section developer-section">
+  <div class="section developer-section" data-keywords="instagram social developer connect">
     <div class="section-header">
       <div class="section-icon" aria-hidden="true">
         <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -1012,62 +1184,18 @@
     </div>
   </div>
 
-  <!-- Advanced Settings (Collapsed by default to keep Milestone 2 clean) -->
+  <!-- Advanced Settings (Collapsed by default to keep UI clean) -->
   <details class="advanced-settings" id="advancedDetails">
     <summary>ADVANCED SETTINGS</summary>
     <div class="advanced-settings-body">
 
-      <!-- Task Progress HUD & Motion -->
-      <div class="section">
-        <div class="section-header">
-          <div class="section-icon">
-            <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10h6M7 14h10"/></svg>
-          </div>
-          <div class="section-title">Task HUD &amp; Motion</div>
-        </div>
-        <div class="card">
-          <div class="switch-row">
-            <div class="switch-label-area">
-              <div class="switch-title">Floating Task Progress HUD</div>
-              <div class="switch-subtitle">Show draggable floating step overlay while automating tasks.</div>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="switchTaskHud" checked/>
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="switch-row">
-            <div class="switch-label-area">
-              <div class="switch-title">Automation Cursor Overlay</div>
-              <div class="switch-subtitle">Show cyan on-screen pointer cursor while AI aims, taps, drags, and types.</div>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="switchAutomationCursor" checked/>
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="switch-row">
-            <div class="switch-label-area">
-              <div class="switch-title">Reduced Motion</div>
-              <div class="switch-subtitle">Minimize decorative animations across HUD and Settings.</div>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="switchReducedMotion" onchange="previewReducedMotion(this.checked)"/>
-              <span class="slider"></span>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <!-- Online Multi-Provider Routing -->
-      <div class="section">
+      <!-- Online Multi-Provider Routing & Network Policy -->
+      <div class="section" data-keywords="provider openai claude deepseek qwen mistral openrouter network mode offline lan ask before cloud">
         <div class="section-header">
           <div class="section-icon">
             <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>
           </div>
-          <div class="section-title">Online AI Providers &amp; Hub</div>
+          <div class="section-title">Online AI Providers &amp; Network Policy</div>
         </div>
         <div class="card">
           <label class="field-label">Active Chat Provider</label>
@@ -1082,29 +1210,32 @@
             <label class="field-label">Provider API Key (Encrypted)</label>
             <div class="api-key-row">
               <div class="input-wrapper">
-                <input class="text-input" id="providerKeyInput" placeholder="Enter encrypted provider key..." type="password" autocomplete="off" oninput="onProviderKeyEdited()"/>
+                <input class="text-input" id="providerKeyInput" placeholder="Enter new provider key..." type="password" autocomplete="off" oninput="onProviderKeyEdited()"/>
               </div>
               <button class="action-text-btn" onclick="pasteSelectedProviderKey()">PASTE</button>
+              <button class="action-text-btn" onclick="clearProviderKey(activeProviderId)">CLEAR</button>
             </div>
             <div id="providerHealthLabel" class="provider-status-pill">Untested</div>
             <div class="inline-btn-row">
               <button class="card-action-btn secondary" onclick="testSelectedProvider()">TEST CONNECTION</button>
-              <button class="card-action-btn primary" onclick="openHubTab('tools')">TOOLS &amp; SAF HUB</button>
+              <button class="card-action-btn primary" onclick="openHubTab('tools')">OPEN FULL HUB</button>
             </div>
           </div>
 
           <div style="margin-top: 12px;">
-            <label class="field-label">Cloud Consent Mode</label>
+            <label class="field-label">Network &amp; Cloud Consent Mode</label>
             <select class="select-input" id="networkModeSelect">
               <option value="ONLINE_ALLOWED">Online Allowed (Standard Cloud)</option>
               <option value="ASK_BEFORE_CLOUD">Ask Before Each Cloud Request</option>
+              <option value="LAN_ONLY">LAN Only (Local Network Companion)</option>
+              <option value="OFFLINE_ONLY">Offline Only (Local Tools &amp; Speech)</option>
             </select>
           </div>
         </div>
       </div>
 
       <!-- Spoken Language Core -->
-      <div class="section">
+      <div class="section" data-keywords="language hindi english hinglish telugu tamil bengali marathi">
         <div class="section-header">
           <div class="section-icon">
             <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
@@ -1135,7 +1266,7 @@
       </div>
 
       <!-- Owner Biometrics -->
-      <div class="section">
+      <div class="section" data-keywords="owner voice biometrics train test enrollment">
         <div class="section-header">
           <div class="section-icon">
             <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -1158,7 +1289,7 @@
       </div>
 
       <!-- Automations -->
-      <div class="section">
+      <div class="section" data-keywords="youtube automation playback media control">
         <div class="section-header">
           <div class="section-icon">
             <svg fill="none" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -1230,6 +1361,23 @@
     showToast('Key pasted for ' + pid);
   };
 
+  function onGeminiKeyEdited() {
+    const val = document.getElementById('apiKeyInput').value;
+    editedProviderKeys['gemini'] = val;
+    if (activeProviderId === 'gemini') {
+      document.getElementById('providerKeyInput').value = val;
+    }
+  }
+
+  function clearProviderKey(pid) {
+    if (pid === 'gemini') document.getElementById('apiKeyInput').value = '';
+    if (pid === activeProviderId) document.getElementById('providerKeyInput').value = '';
+    delete editedProviderKeys[pid];
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.clearProviderKey) {
+      window.HeadingSettingsBridge.clearProviderKey(pid);
+    }
+  }
+
   function toggleApiKeyVisibility() {
     const input = document.getElementById('apiKeyInput');
     input.type = input.type === 'password' ? 'text' : 'password';
@@ -1259,6 +1407,54 @@
     if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.openHub) {
       window.HeadingSettingsBridge.openHub(tab || 'tools');
     }
+  }
+
+  function exportMemoriesJson() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.exportMemories) {
+      window.HeadingSettingsBridge.exportMemories();
+    }
+  }
+
+  function copyDiagnostics() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.copyDiagnostics) {
+      window.HeadingSettingsBridge.copyDiagnostics();
+    }
+  }
+
+  function openAccessibilitySettings() {
+    if (window.HeadingSettingsBridge && window.HeadingSettingsBridge.openAccessibilitySettings) {
+      window.HeadingSettingsBridge.openAccessibilitySettings();
+    }
+  }
+
+  function filterSettingsSections(raw) {
+    const q = String(raw || '').trim().toLowerCase();
+    const clearBtn = document.getElementById('settingsSearchClear');
+    if (clearBtn) clearBtn.classList.toggle('visible', q.length > 0);
+    const adv = document.getElementById('advancedDetails');
+    let visibleCount = 0;
+    let advMatches = 0;
+    document.querySelectorAll('.container .section').forEach(sec => {
+      const text = ((sec.getAttribute('data-keywords') || '') + ' ' + (sec.textContent || '')).toLowerCase();
+      const match = !q || text.includes(q);
+      sec.classList.toggle('hidden-by-search', !match);
+      if (match) {
+        visibleCount++;
+        if (adv && adv.contains(sec)) advMatches++;
+      }
+    });
+    if (adv) {
+      if (q && advMatches > 0) adv.open = true;
+      else if (!q) adv.open = false;
+    }
+    const emptyMsg = document.getElementById('searchEmptyMsg');
+    if (emptyMsg) emptyMsg.style.display = (q && visibleCount === 0) ? 'block' : 'none';
+  }
+
+  function clearSettingsSearch() {
+    const input = document.getElementById('settingsSearchInput');
+    if (input) input.value = '';
+    filterSettingsSections('');
   }
 
   function viewMemories() {
@@ -1325,7 +1521,10 @@
       if (preferredModel) {
         mSel.value = preferredModel;
       }
-      keyInput.value = editedProviderKeys[pid] !== undefined ? editedProviderKeys[pid] : (found.apiKey || '');
+      keyInput.value = editedProviderKeys[pid] !== undefined ? editedProviderKeys[pid] : '';
+      keyInput.placeholder = found.hasKey
+        ? ('Configured: ' + (found.maskedKey || '••••') + ' (leave blank to keep)')
+        : 'Enter new encrypted provider key...';
       healthEl.textContent = found.healthStatus || 'Untested';
     }
   }
@@ -1378,10 +1577,11 @@
   window.initSettings = function(settingsJsonStr) {
     try {
       const s = typeof settingsJsonStr === 'string' ? JSON.parse(settingsJsonStr) : settingsJsonStr;
-      if (s.apiKey !== undefined) {
-        document.getElementById('apiKeyInput').value = s.apiKey;
-        editedProviderKeys['gemini'] = s.apiKey;
-      }
+      const geminiInp = document.getElementById('apiKeyInput');
+      geminiInp.value = editedProviderKeys['gemini'] !== undefined ? editedProviderKeys['gemini'] : '';
+      geminiInp.placeholder = s.hasGeminiKey
+        ? ('Configured: ' + (s.maskedGeminiKey || '••••') + ' (leave blank to keep)')
+        : 'Enter Gemini API key (AIza...)';
       if (s.model) document.getElementById('modelSelect').value = s.model;
       if (s.voice) selectVoice(s.voice);
       if (s.language) document.getElementById('languageSelect').value = s.language;
@@ -1405,7 +1605,14 @@
       }
       if (s.networkMode) {
         const nm = document.getElementById('networkModeSelect');
-        nm.value = (s.networkMode === 'ASK_BEFORE_CLOUD') ? 'ASK_BEFORE_CLOUD' : 'ONLINE_ALLOWED';
+        if (Array.from(nm.options).some(o => o.value === s.networkMode)) {
+          nm.value = s.networkMode;
+        } else {
+          nm.value = 'ONLINE_ALLOWED';
+        }
+      }
+      if (window.updateHubCounts) {
+        window.updateHubCounts(s);
       }
       if (Array.isArray(s.providers)) {
         providersList = s.providers;
@@ -1416,9 +1623,6 @@
           opt.value = p.id;
           opt.textContent = p.displayName || p.id;
           pSel.appendChild(opt);
-          if (editedProviderKeys[p.id] === undefined) {
-            editedProviderKeys[p.id] = p.apiKey || '';
-          }
         });
         activeProviderId = s.activeProviderId || 'gemini';
         pSel.value = activeProviderId;
@@ -1432,17 +1636,49 @@
     }
   };
 
+  window.updateHubCounts = function(raw) {
+    try {
+      const c = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+      const memEl = document.getElementById('memoryCountLabel');
+      if (memEl && c.memoriesCount !== undefined) memEl.textContent = 'Memories: ' + Number(c.memoriesCount) + ' stored';
+      const safEl = document.getElementById('safCountLabel');
+      if (safEl && c.safWorkspaceCount !== undefined) safEl.textContent = 'SAF Folders: ' + Number(c.safWorkspaceCount) + ' linked';
+      const toolsEl = document.getElementById('toolsCountBadge');
+      if (toolsEl && c.toolsTotal !== undefined) toolsEl.textContent = 'Tools: ' + Number(c.toolsTotal) + ' registered';
+      const skillsEl = document.getElementById('skillsCountBadge');
+      if (skillsEl && c.skillsCount !== undefined) skillsEl.textContent = 'Skills: ' + Number(c.skillsCount) + ' workflows';
+      const voskEl = document.getElementById('voskStatusPill');
+      if (voskEl && c.voskReady !== undefined) {
+        voskEl.textContent = c.voskReady ? 'Offline Wake-Word: Ready' : 'Offline Wake-Word: Model Not Installed';
+        voskEl.classList.toggle('active', !!c.voskReady);
+      }
+      const deskEl = document.getElementById('desktopStatusBadge');
+      if (deskEl && c.activeDesktopStatus !== undefined) {
+        const namePart = c.activeDesktopName ? (' · ' + c.activeDesktopName) : '';
+        deskEl.textContent = 'Desktop: ' + c.activeDesktopStatus + namePart + ' (' + Number(c.pairedDesktopsCount || 0) + ' paired)';
+        deskEl.classList.toggle('active', String(c.activeDesktopStatus).toLowerCase() === 'connected');
+      }
+      const mcpEl = document.getElementById('mcpStatusBadge');
+      if (mcpEl && c.mcpServerRunning !== undefined) {
+        const mcpState = c.mcpServerRunning ? ('Listening :' + (c.mcpServerPort || 8765)) : (c.mcpEnabled ? 'Armed (Stopped)' : 'Disabled');
+        mcpEl.textContent = 'MCP Host: ' + mcpState + ' · ' + Number(c.mcpClientsCount || 0) + ' clients';
+        mcpEl.classList.toggle('active', !!c.mcpServerRunning);
+      }
+    } catch (e) {}
+  };
+
   window.updateSettings = window.initSettings;
 
   function saveAll() {
     const geminiKey = document.getElementById('apiKeyInput').value.trim();
-    editedProviderKeys['gemini'] = geminiKey;
+    if (geminiKey) editedProviderKeys['gemini'] = geminiKey;
     if (activeProviderId === 'gemini') {
-      editedProviderKeys['gemini'] = document.getElementById('providerKeyInput').value.trim() || geminiKey;
+      const pk = document.getElementById('providerKeyInput').value.trim();
+      if (pk) editedProviderKeys['gemini'] = pk;
     }
 
     const payload = {
-      apiKey: editedProviderKeys['gemini'] || geminiKey,
+      apiKey: editedProviderKeys['gemini'] || geminiKey || '',
       model: document.getElementById('modelSelect').value,
       activeProviderId: document.getElementById('activeProviderSelect').value || 'gemini',
       activeProviderModel: document.getElementById('activeProviderModelSelect').value || 'gemini-2.5-flash',

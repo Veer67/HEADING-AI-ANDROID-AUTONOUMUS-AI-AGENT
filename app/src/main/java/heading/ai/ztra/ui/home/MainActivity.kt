@@ -28,6 +28,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import heading.ai.ztra.HeadingApp
 import heading.ai.ztra.audio.VoskModelManager
+import heading.ai.ztra.automation.safety.SafetyPolicyEngine
 import heading.ai.ztra.automation.skills.SkillExecutionReport
 import heading.ai.ztra.automation.skills.SkillValidationResult
 import heading.ai.ztra.automation.task.TaskExecutionStore
@@ -39,6 +40,8 @@ import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.databinding.ActivityMainBinding
 import heading.ai.ztra.device.DeviceTelemetryManager
 import heading.ai.ztra.mcp.McpHubManager
+import heading.ai.ztra.network.provider.LiteRtLmProvider
+import heading.ai.ztra.network.provider.LocalRuntimeLoadPhase
 import heading.ai.ztra.network.provider.ProviderMessage
 import heading.ai.ztra.network.provider.ProviderRouter
 import heading.ai.ztra.security.DiagnosticRedactor
@@ -53,6 +56,8 @@ import heading.ai.ztra.ui.orb.OrbHelper
 import heading.ai.ztra.ui.settings.SettingsActivity
 import heading.ai.ztra.ui.voice.VoiceEnrollmentActivity
 import heading.ai.ztra.ui.webview.HeadingWebViewHelper
+import heading.ai.ztra.util.CameraCaptureBus
+import heading.ai.ztra.util.CameraCaptureHelper
 import heading.ai.ztra.util.PdfInspectResult
 import heading.ai.ztra.util.PdfInspector
 import heading.ai.ztra.util.PermissionHelper
@@ -62,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,6 +87,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inAppTaskHudBanner: InAppTaskHudBanner
 
     internal var pendingAttachmentLabel by mutableStateOf<String?>(null)
+    internal var pendingAttachmentContext by mutableStateOf<String?>(null)
+    internal var pendingImageBase64 by mutableStateOf<String?>(null)
+    internal var pendingImageMimeType by mutableStateOf<String?>(null)
+    private var pendingCameraUri: Uri? = null
     internal var lastInspectedPdf by mutableStateOf<PdfInspectResult?>(null)
     internal var isChatSending by mutableStateOf(false)
     internal var uiRefreshTick by mutableIntStateOf(0)
@@ -116,11 +126,72 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    internal val requestCameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        uiRefreshTick++
+        if (isGranted) {
+            launchCameraCaptureInternal()
+        } else {
+            Toast.makeText(
+                this,
+                "Camera permission is required to take photos for HEADING Vision.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private val cameraCaptureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved: Boolean ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (saved && uri != null) {
+            lifecycleScope.launch {
+                val encoded = withContext(Dispatchers.IO) {
+                    CameraCaptureHelper.encodeImageUriForVision(
+                        context = this@MainActivity,
+                        uri = uri,
+                        fallbackName = "Camera Snapshot"
+                    )
+                }
+                if (encoded != null) {
+                    pendingAttachmentLabel = "Camera Photo (${encoded.width}×${encoded.height})"
+                    pendingImageBase64 = encoded.base64Data
+                    pendingImageMimeType = encoded.mimeType
+                    pendingAttachmentContext = "[Camera Photo Captured: ${encoded.displayName}, ${encoded.width}×${encoded.height}]"
+                    Toast.makeText(this@MainActivity, "Camera photo attached", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Could not process captured camera photo.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     internal val photoPickerLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            pendingAttachmentLabel = resolveDisplayName(uri) ?: "Selected Photo"
+            val label = resolveDisplayName(uri) ?: "Selected Photo"
+            pendingAttachmentLabel = label
+            lifecycleScope.launch {
+                val encoded = withContext(Dispatchers.IO) {
+                    CameraCaptureHelper.encodeImageUriForVision(
+                        context = this@MainActivity,
+                        uri = uri,
+                        fallbackName = label
+                    )
+                }
+                if (encoded != null) {
+                    pendingImageBase64 = encoded.base64Data
+                    pendingImageMimeType = encoded.mimeType
+                    pendingAttachmentContext = "[Uploaded Photo: ${encoded.displayName}, ${encoded.width}×${encoded.height}]"
+                } else {
+                    pendingImageBase64 = null
+                    pendingImageMimeType = null
+                    pendingAttachmentContext = "[Uploaded Photo: $label]"
+                }
+            }
         }
     }
 
@@ -130,7 +201,90 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) {
             val inspected = PdfInspector.inspect(this, uri)
             pendingAttachmentLabel = inspected.displayName
+            pendingImageBase64 = null
+            pendingImageMimeType = null
+            pendingAttachmentContext = buildString {
+                append("[Uploaded File: ").append(inspected.displayName).append("]")
+                if (inspected.extractedTextPreview.isNotBlank()) {
+                    append("\nContent Summary / Excerpt:\n").append(inspected.extractedTextPreview)
+                } else if (inspected.previewSummary.isNotBlank()) {
+                    append("\nSummary: ").append(inspected.previewSummary)
+                }
+            }
             lastInspectedPdf = inspected
+        }
+    }
+
+    internal val offlineModelPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                val res = HeadingApp.instance.localModelManager.importLocalModel(uri)
+                res.fold(
+                    onSuccess = { entity ->
+                        uiRefreshTick++
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Imported ${entity.displayName} into Offline Models",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
+                    onFailure = { err ->
+                        Toast.makeText(
+                            this@MainActivity,
+                            err.message ?: "Unable to import local model file",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                )
+            }
+        }
+    }
+
+    internal fun shareGeneratedImageFile(filePath: String) {
+        runCatching {
+            val file = File(filePath)
+            require(file.exists()) { "Generated image not found." }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Share HEADING AI Image"))
+        }.onFailure { err ->
+            Toast.makeText(this, err.message ?: "Unable to share image", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    internal fun clearPendingAttachment() {
+        pendingAttachmentLabel = null
+        pendingAttachmentContext = null
+        pendingImageBase64 = null
+        pendingImageMimeType = null
+        lastInspectedPdf = null
+    }
+
+    internal fun launchCameraCapture() {
+        if (!PermissionHelper.hasCameraPermission(this)) {
+            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        } else {
+            launchCameraCaptureInternal()
+        }
+    }
+
+    private fun launchCameraCaptureInternal() {
+        try {
+            val (uri, _) = CameraCaptureHelper.createCaptureUri(this)
+            pendingCameraUri = uri
+            cameraCaptureLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Unable to open camera: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -193,13 +347,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupInAppTaskHudBanner() {
-        val orchestrator = HeadingApp.instance.agentOrchestrator
+        val app = HeadingApp.instance
+        val orchestrator = app.agentOrchestrator
         inAppTaskHudBanner = InAppTaskHudBanner(
             context = this,
             onPause = { orchestrator.pause() },
             onResume = { orchestrator.resume() },
             onCancel = { orchestrator.cancel() },
-            onDismiss = { orchestrator.dismissTaskHud() }
+            onDismiss = { orchestrator.dismissTaskHud() },
+            onPauseStore = { HeadingConversationService.pauseStoreTaskFromHud() },
+            onResumeStore = { HeadingConversationService.resumeStoreTaskFromHud() },
+            onCancelStore = { HeadingConversationService.cancelStoreTaskFromHud() },
+            onStopSession = { HeadingConversationService.stopSessionFromHud() }
         )
         binding.inAppTaskHudContainer.removeAllViews()
         binding.inAppTaskHudContainer.addView(inAppTaskHudBanner)
@@ -217,9 +376,22 @@ class MainActivity : AppCompatActivity() {
             orbHelper.updateReducedMotion(prefs.reducedMotion)
         }
         if (::inAppTaskHudBanner.isInitialized) {
-            inAppTaskHudBanner.bind(HeadingApp.instance.agentOrchestrator.taskSnapshot.value)
+            bindBannerState()
         }
+        HeadingConversationService.refreshTaskOverlay()
         checkUiEngineState()
+    }
+
+    private fun bindBannerState() {
+        val app = HeadingApp.instance
+        inAppTaskHudBanner.bindState(
+            snapshot = app.agentOrchestrator.taskSnapshot.value,
+            storeState = app.taskExecutionStore.stateFlow.value,
+            isSessionOn = HeadingConversationService.isSessionOn.value,
+            isStandby = HeadingConversationService.isStandby.value,
+            conversationState = HeadingConversationService.conversationState.value,
+            audioLevel = HeadingConversationService.audioLevel.value
+        )
     }
 
     override fun onPause() {
@@ -227,7 +399,7 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
-    private fun checkUiEngineState() {
+    internal fun checkUiEngineState() {
         val prefs = HeadingApp.instance.preferences
         if (prefs.useComposeUi && binding.composeView.visibility != View.VISIBLE) {
             setupUiEngine()
@@ -281,10 +453,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun launchExternalUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        val cleanUrl = url.trim()
+        val parsed = try {
+            Uri.parse(cleanUrl)
         } catch (_: Exception) {
-            Toast.makeText(this, "Cannot open: $url", Toast.LENGTH_SHORT).show()
+            null
+        }
+        val scheme = parsed?.scheme?.lowercase().orEmpty()
+        val (policyOk, policyReason) = SafetyPolicyEngine.validateNavigationUri(cleanUrl)
+        if (parsed == null || (scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank() || !policyOk) {
+            val msg = if (!policyOk) policyReason else "Blocked unsafe URL navigation"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, parsed))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Cannot open: ${parsed.host}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -320,10 +505,20 @@ class MainActivity : AppCompatActivity() {
             val plan = app.voiceLibraryManager.resolvePlaybackPlan(profile.profileId, prefs.networkMode, connected)
             withContext(Dispatchers.Main) {
                 var newVoice: String? = null
-                if (profile.provider == "GEMINI_LIVE") {
-                    prefs.voice = profile.remoteVoiceId
-                    newVoice = profile.remoteVoiceId
+                when {
+                    profile.provider == "GEMINI_LIVE" -> {
+                        prefs.voice = profile.remoteVoiceId
+                        newVoice = profile.remoteVoiceId
+                    }
+                    profile.provider == "ELEVENLABS" && !plan.fellBackToOfflineTts -> {
+                        prefs.elevenLabsVoiceId = profile.remoteVoiceId
+                        prefs.preferredTtsProvider = "elevenlabs"
+                    }
+                    profile.provider == "ANDROID_OFFLINE" -> {
+                        prefs.preferredTtsProvider = "android_native"
+                    }
                 }
+                uiRefreshTick++
                 onResolved(plan.notice, newVoice)
                 Toast.makeText(this@MainActivity, plan.notice, Toast.LENGTH_SHORT).show()
             }
@@ -388,14 +583,28 @@ class MainActivity : AppCompatActivity() {
     internal fun handleChatPromptSubmit(rawPrompt: String) {
         val app = HeadingApp.instance
         val prefs = app.preferences
-        val attachmentPrefix = pendingAttachmentLabel?.let { "[Attachment: $it]\n" }.orEmpty()
-        val finalPrompt = (attachmentPrefix + rawPrompt).trim()
-        pendingAttachmentLabel = null
+        val capturedImageBase64 = pendingImageBase64
+        val capturedImageMime = pendingImageMimeType
+        val attachmentHeader = pendingAttachmentContext?.takeIf { it.isNotBlank() }
+            ?: pendingAttachmentLabel?.let { "[Attachment: $it]" }
+        val userDisplayPrompt = if (!pendingAttachmentLabel.isNullOrBlank()) {
+            "[Attachment: ${pendingAttachmentLabel}]\n${rawPrompt.trim()}"
+        } else {
+            rawPrompt.trim()
+        }.trim()
+        val modelPrompt = if (!attachmentHeader.isNullOrBlank()) {
+            "$attachmentHeader\n\n${rawPrompt.trim()}".trim()
+        } else {
+            rawPrompt.trim()
+        }
+        clearPendingAttachment()
+
+        if (userDisplayPrompt.isBlank() && capturedImageBase64.isNullOrBlank()) return
 
         val activeProvider = ProviderRouter.instance.activeProviderId.value
         val activeModel = ProviderRouter.instance.activeModelId.value
 
-        val lowerPrompt = finalPrompt.lowercase()
+        val lowerPrompt = userDisplayPrompt.lowercase()
         val isUbuntuPrompt = lowerPrompt.startsWith("/ubuntu") ||
             lowerPrompt.startsWith("ubuntu ") ||
             lowerPrompt.contains("ubuntu resources") ||
@@ -408,10 +617,10 @@ class MainActivity : AppCompatActivity() {
             chatJob = lifecycleScope.launch {
                 try {
                     val ubuntuReply = withContext(Dispatchers.IO) {
-                        app.ubuntuAgentManager.tryHandleAssistantPrompt(finalPrompt)
+                        app.ubuntuAgentManager.tryHandleAssistantPrompt(userDisplayPrompt)
                     } ?: "Unable to dispatch Ubuntu command."
                     isChatSending = false
-                    app.chatRepository.addTurn(finalPrompt, ubuntuReply)
+                    app.chatRepository.addTurn(userDisplayPrompt, ubuntuReply)
                 } catch (_: CancellationException) {
                     isChatSending = false
                 }
@@ -419,25 +628,55 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // If Gemini is selected and live session is active, route through existing Gemini Live session
-        if (activeProvider == "gemini" && HeadingConversationService.isSessionOn.value) {
-            HeadingConversationService.sendTextMessage(finalPrompt)
+        // Route plain text through Gemini Live only when no image/file attachment needs multimodal REST inspection
+        if (activeProvider == "gemini" &&
+            HeadingConversationService.isSessionOn.value &&
+            capturedImageBase64.isNullOrBlank()
+        ) {
+            HeadingConversationService.sendTextMessage(modelPrompt)
+            return
+        }
+
+        val localState = app.liteRtLmProvider.loadedState.value
+        val shouldUseLocalRuntime =
+            activeProvider == LiteRtLmProvider.PROVIDER_ID ||
+                ((prefs.networkMode == NetworkMode.OFFLINE_ONLY || prefs.networkMode == NetworkMode.LAN_ONLY) &&
+                    localState.phase == LocalRuntimeLoadPhase.READY)
+
+        if (shouldUseLocalRuntime) {
+            if (localState.phase != LocalRuntimeLoadPhase.READY) {
+                app.memoryManager.learnPreferencesFromConversation(rawPrompt)
+                app.chatRepository.addTurn(
+                    userDisplayPrompt,
+                    "No on-device .litertlm model is currently loaded. Open Hub -> AI Models -> Offline LLM to download/import and load one."
+                )
+                return
+            }
+            runOnDeviceLiteRtLmChat(
+                rawPrompt = rawPrompt,
+                userDisplayPrompt = userDisplayPrompt,
+                modelPrompt = modelPrompt,
+                localModelId = localState.modelId ?: "local"
+            )
             return
         }
 
         if (prefs.networkMode == NetworkMode.OFFLINE_ONLY || prefs.networkMode == NetworkMode.LAN_ONLY) {
+            app.memoryManager.learnPreferencesFromConversation(rawPrompt)
             app.chatRepository.addTurn(
-                finalPrompt,
-                "${prefs.networkMode.label} is active. Switch Cloud Consent Mode to Online Allowed or Ask Before Cloud in Settings -> Advanced Settings to chat with online AI providers."
+                userDisplayPrompt,
+                "${prefs.networkMode.label} is active and no offline .litertlm model is loaded. Open Hub -> AI Models -> Offline LLM to load an on-device model, or switch Cloud Consent Mode to Online Allowed in Settings."
             )
             return
         }
 
         val apiKey = prefs.getProviderApiKey(activeProvider)
-        if (apiKey.isBlank()) {
+        val proxyActive = ProviderRouter.instance.proxyConfig.value.isActive
+        if (apiKey.isBlank() && !proxyActive) {
+            app.memoryManager.learnPreferencesFromConversation(rawPrompt)
             app.chatRepository.addTurn(
-                finalPrompt,
-                "No API key configured for $activeProvider. Open Settings -> AI Providers to save your encrypted key and test the connection."
+                userDisplayPrompt,
+                "No API key configured for $activeProvider. Open Settings -> AI Providers to save your encrypted key or configure an HTTPS proxy adapter."
             )
             return
         }
@@ -468,7 +707,12 @@ class MainActivity : AppCompatActivity() {
                         "system",
                         "You are HEADING AI (JARVIS mode), an Android assistant built for ${prefs.userName.ifBlank { "Veer" }}.\n$ubuntuStatusNote\n$memoryContext"
                     )
-                ) + historyMessages + ProviderMessage("user", finalPrompt)
+                ) + historyMessages + ProviderMessage(
+                    role = "user",
+                    content = modelPrompt.ifBlank { "Please analyze the attached image." },
+                    imageBase64 = capturedImageBase64,
+                    imageMimeType = capturedImageMime
+                )
 
                 val result = withContext(Dispatchers.IO) {
                     ProviderRouter.instance.sendMessage(
@@ -486,12 +730,67 @@ class MainActivity : AppCompatActivity() {
                 val reply = result.getOrElse { err ->
                     "[$activeProvider/$activeModel] Request error: ${err.message ?: "Unable to reach provider"}"
                 }
-                app.chatRepository.addTurn(finalPrompt, reply)
+                app.chatRepository.addTurn(userDisplayPrompt, reply)
                 if (prefs.autoPlayTtsResponses && result.isSuccess) {
-                    app.voiceEngineCoordinator.speakLocal(reply)
+                    app.voiceEngineCoordinator.speakResponse(reply)
                 }
-                app.memoryManager.learnPreferencesFromConversation(finalPrompt)
+                app.memoryManager.learnPreferencesFromConversation(rawPrompt)
             } catch (_: CancellationException) {
+                isChatSending = false
+            }
+        }
+    }
+
+    private fun runOnDeviceLiteRtLmChat(
+        rawPrompt: String,
+        userDisplayPrompt: String,
+        modelPrompt: String,
+        localModelId: String
+    ) {
+        val app = HeadingApp.instance
+        val prefs = app.preferences
+        chatJob?.cancel()
+        isChatSending = true
+        chatJob = lifecycleScope.launch {
+            try {
+                val memoryContext = withContext(Dispatchers.IO) {
+                    app.memoryManager.getSystemPromptContext()
+                }
+                val historyMessages = app.chatRepository.turns.value.takeLast(8).flatMap { turn ->
+                    buildList {
+                        if (turn.userTranscript.isNotBlank() && turn.userTranscript != "(Audio query)") {
+                            add(ProviderMessage("user", turn.userTranscript))
+                        }
+                        if (turn.headingResponse.isNotBlank() && turn.headingResponse != "(Audio response)") {
+                            add(ProviderMessage("assistant", turn.headingResponse))
+                        }
+                    }
+                }
+                val messages = listOf(
+                    ProviderMessage(
+                        "system",
+                        "You are HEADING AI running privately on-device for ${prefs.userName.ifBlank { "Veer" }}.\n$memoryContext"
+                    )
+                ) + historyMessages + ProviderMessage("user", modelPrompt.ifBlank { userDisplayPrompt })
+
+                val result = withContext(Dispatchers.IO) {
+                    app.liteRtLmProvider.streamMessage(
+                        model = localModelId,
+                        messages = messages,
+                        apiKey = ""
+                    ) {}
+                }
+                isChatSending = false
+                val reply = result.getOrElse { err ->
+                    "[On-Device/$localModelId] Inference error: ${err.message ?: "Unable to run local model"}"
+                }
+                app.chatRepository.addTurn(userDisplayPrompt, reply)
+                if (prefs.autoPlayTtsResponses && result.isSuccess) {
+                    app.voiceEngineCoordinator.speakResponse(reply)
+                }
+                app.memoryManager.learnPreferencesFromConversation(rawPrompt)
+            } catch (_: CancellationException) {
+                app.liteRtLmProvider.cancelActiveGeneration()
                 isChatSending = false
             }
         }
@@ -538,6 +837,13 @@ class MainActivity : AppCompatActivity() {
 
             override fun onScreenShareClicked() {
                 handleScreenShareToggle()
+            }
+
+            override fun onDesktopClicked() {
+                startActivity(
+                    Intent(this@MainActivity, HeadingHubActivity::class.java)
+                        .putExtra(HeadingHubActivity.EXTRA_INITIAL_TAB, "desktop")
+                )
             }
 
             override fun onHubClicked(initialTab: String) {
@@ -742,10 +1048,33 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    HeadingApp.instance.agentOrchestrator.taskSnapshot.collect { snap ->
-                        if (::inAppTaskHudBanner.isInitialized) {
-                            inAppTaskHudBanner.bind(snap)
-                        }
+                    HeadingApp.instance.agentOrchestrator.taskSnapshot.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingApp.instance.taskExecutionStore.stateFlow.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.isSessionOn.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.isStandby.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.conversationState.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    CameraCaptureBus.requests.collect {
+                        launchCameraCapture()
                     }
                 }
             }

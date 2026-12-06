@@ -9,10 +9,13 @@ single-use PIN pairing, SHA-256 Bearer tokens, and workspace-jail enforcement.
 """
 
 import argparse
+import hmac
 import http.server
 import json
 import os
 import platform
+import secrets
+import shlex
 import shutil
 import socket
 import subprocess
@@ -22,7 +25,8 @@ from urllib.parse import parse_qs, urlparse
 
 VERSION = "2.2.0"
 DEFAULT_PORT = 8765
-DEFAULT_HOST = "0.0.0.0"
+DEFAULT_HOST = "127.0.0.1"
+SAFE_LEGACY_BINARIES = {"pwd", "ls", "free", "df", "uname", "whoami", "date", "uptime"}
 
 # Disallowed destructive commands in safe mode unless explicitly confirmed
 BLOCKED_PATTERNS = [
@@ -50,23 +54,29 @@ state = None
 class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
     server_version = f"HeadingAgent/{VERSION}"
 
+    def _resolve_safe_path(self, raw_path):
+        if raw_path is not None and "\x00" in str(raw_path):
+            raise PermissionError("Null byte in path is forbidden")
+        root = os.path.realpath(state.allowed_dir)
+        candidate = os.path.realpath(os.path.expanduser(raw_path or root))
+        if os.path.commonpath([root, candidate]) != root:
+            raise PermissionError("Path escapes allowed workspace directory")
+        return candidate
+
     def _send_cors_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+        self.send_header("Cache-Control", "no-store")
 
     def do_OPTIONS(self):
-        self.send_response(200)
-        self._send_cors_headers()
+        self.send_response(405)
         self.end_headers()
 
     def _verify_auth(self):
         if not state.auth_token:
-            return True
+            return False
         auth_header = self.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
             token = auth_header[7:].strip()
-            return token == state.auth_token
+            return hmac.compare_digest(token, state.auth_token)
         return False
 
     def _send_json(self, status_code, data):
@@ -105,10 +115,6 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
             self._handle_sysinfo()
         elif path == "/api/processes":
             self._handle_processes()
-        elif path == "/api/vnc/status":
-            self._handle_vnc_status()
-        elif path == "/api/vnc/frame":
-            self._handle_vnc_frame()
         else:
             self._send_json(404, {"error": f"Endpoint {path} not found"})
 
@@ -122,6 +128,16 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", 0))
+        except Exception:
+            self._send_json(400, {"error": "Invalid Content-Length header"})
+            return
+        if length < 0:
+            self._send_json(400, {"error": "Negative Content-Length header"})
+            return
+        if length > 2 * 1024 * 1024:
+            self._send_json(413, {"error": "Payload too large (max 2MB)"})
+            return
+        try:
             body_bytes = self.rfile.read(length) if length > 0 else b"{}"
             data = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
         except Exception as e:
@@ -139,10 +155,6 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/files/delete":
             self._handle_files_delete(data)
         elif path == "/api/keyboard/input":
-            self._handle_keyboard_input(data)
-        elif path == "/api/vnc/mouse":
-            self._handle_vnc_mouse(data)
-        elif path == "/api/vnc/key":
             self._handle_keyboard_input(data)
         else:
             self._send_json(404, {"error": f"Endpoint {path} not found"})
@@ -246,38 +258,41 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
     # --- Terminal Execution ---
     def _handle_terminal_exec(self, data):
         command = data.get("command", "").strip()
-        cwd = data.get("cwd") or state.allowed_dir
-        timeout = min(int(data.get("timeout", 30)), 300)
-        confirm_danger = data.get("confirm_danger", False)
+        try:
+            cwd = self._resolve_safe_path(data.get("cwd") or state.allowed_dir)
+        except PermissionError as e:
+            self._send_json(403, {"error": str(e)})
+            return
+        timeout = min(int(data.get("timeout", 30)), 60)
 
         if not command:
             self._send_json(400, {"error": "Missing 'command' parameter"})
             return
 
-        # Security check for destructive patterns
-        if state.safe_mode and not confirm_danger:
-            for pattern in BLOCKED_PATTERNS:
-                if pattern in command:
-                    self._send_json(403, {
-                        "error": f"Command blocked by Safe Mode: contains hazardous pattern '{pattern}'. Set 'confirm_danger': true to bypass.",
-                        "requires_confirmation": True
-                    })
-                    return
+        try:
+            argv = shlex.split(command)
+        except ValueError as e:
+            self._send_json(400, {"error": f"Invalid command syntax: {str(e)}"})
+            return
 
-        # Ensure cwd exists
+        if not argv or os.path.basename(argv[0]) not in SAFE_LEGACY_BINARIES:
+            self._send_json(403, {
+                "error": "Legacy agent permits read-only allowlisted commands only; use heading_desktop_agent.py."
+            })
+            return
+
         if not os.path.isdir(cwd):
             cwd = state.allowed_dir
 
         t_start = time.time()
         try:
             proc = subprocess.run(
-                command,
-                shell=True,
+                argv,
+                shell=False,
                 cwd=cwd,
                 capture_output=True,
                 text=True,
-                timeout=timeout,
-                executable="/bin/bash"
+                timeout=timeout
             )
             elapsed_ms = int((time.time() - t_start) * 1000)
 
@@ -302,8 +317,11 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
 
     # --- File Management ---
     def _handle_files_list(self, data):
-        target_path = data.get("path") or state.allowed_dir
-        target_path = os.path.abspath(os.path.expanduser(target_path))
+        try:
+            target_path = self._resolve_safe_path(data.get("path") or state.allowed_dir)
+        except PermissionError as e:
+            self._send_json(403, {"error": str(e)})
+            return
 
         if not os.path.exists(target_path):
             self._send_json(404, {"error": f"Path not found: {target_path}"})
@@ -333,24 +351,28 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
 
             self._send_json(200, {
                 "path": target_path,
-                "parent": os.path.dirname(target_path) if target_path != "/" else None,
+                "parent": os.path.dirname(target_path) if os.path.realpath(target_path) != os.path.realpath(state.allowed_dir) else None,
                 "items": entries
             })
         except Exception as e:
             self._send_json(500, {"error": f"Failed to list directory: {str(e)}"})
 
     def _handle_files_read(self, data):
-        target_path = data.get("path")
-        if not target_path:
+        raw_path = data.get("path")
+        if not raw_path:
             self._send_json(400, {"error": "Missing 'path' parameter"})
             return
 
-        target_path = os.path.abspath(os.path.expanduser(target_path))
+        try:
+            target_path = self._resolve_safe_path(raw_path)
+        except PermissionError as e:
+            self._send_json(403, {"error": str(e)})
+            return
         if not os.path.isfile(target_path):
             self._send_json(404, {"error": f"File not found: {target_path}"})
             return
 
-        max_bytes = int(data.get("max_bytes", 2 * 1024 * 1024))
+        max_bytes = min(max(int(data.get("max_bytes", 2 * 1024 * 1024)), 1), 4 * 1024 * 1024)
         try:
             with open(target_path, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read(max_bytes)
@@ -363,15 +385,19 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(500, {"error": f"Failed to read file: {str(e)}"})
 
     def _handle_files_write(self, data):
-        target_path = data.get("path")
+        raw_path = data.get("path")
         content = data.get("content", "")
         create_dirs = data.get("create_dirs", True)
 
-        if not target_path:
+        if not raw_path:
             self._send_json(400, {"error": "Missing 'path' parameter"})
             return
 
-        target_path = os.path.abspath(os.path.expanduser(target_path))
+        try:
+            target_path = self._resolve_safe_path(raw_path)
+        except PermissionError as e:
+            self._send_json(403, {"error": str(e)})
+            return
         parent = os.path.dirname(target_path)
 
         try:
@@ -390,12 +416,19 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(500, {"error": f"Failed to write file: {str(e)}"})
 
     def _handle_files_delete(self, data):
-        target_path = data.get("path")
-        if not target_path:
+        raw_path = data.get("path")
+        if not raw_path:
             self._send_json(400, {"error": "Missing 'path' parameter"})
             return
 
-        target_path = os.path.abspath(os.path.expanduser(target_path))
+        try:
+            target_path = self._resolve_safe_path(raw_path)
+        except PermissionError as e:
+            self._send_json(403, {"error": str(e)})
+            return
+        if os.path.realpath(target_path) == os.path.realpath(state.allowed_dir):
+            self._send_json(403, {"error": "Cannot delete workspace root directory"})
+            return
         if not os.path.exists(target_path):
             self._send_json(404, {"error": f"File not found: {target_path}"})
             return
@@ -433,14 +466,14 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
 
         try:
             if action == "type":
-                # xdotool type --delay 12 "text"
-                subprocess.run(["xdotool", "type", "--delay", "12", text], timeout=10)
+                # xdotool type --delay 12 -- "text"
+                subprocess.run(["xdotool", "type", "--delay", "12", "--", str(text)], timeout=10)
             elif action == "key":
-                key_name = data.get("key", "Return")
-                subprocess.run(["xdotool", "key", key_name], timeout=5)
+                key_name = str(data.get("key", "Return"))
+                subprocess.run(["xdotool", "key", "--", key_name], timeout=5)
             elif action == "shortcut":
-                shortcut = "+".join(keys) if isinstance(keys, list) else str(keys)
-                subprocess.run(["xdotool", "key", shortcut], timeout=5)
+                shortcut = "+".join(str(k) for k in keys) if isinstance(keys, list) else str(keys)
+                subprocess.run(["xdotool", "key", "--", shortcut], timeout=5)
 
             self._send_json(200, {
                 "success": True,
@@ -451,203 +484,20 @@ class HeadingRequestHandler(http.server.BaseHTTPRequestHandler):
         except Exception as e:
             self._send_json(500, {"error": f"Keyboard automation error: {str(e)}"})
 
-    # --- RVNC / VNC Remote Desktop API ---
-    def _handle_vnc_status(self):
-        """Returns VNC server state, display information, and available screen tools."""
-        display = os.environ.get("DISPLAY", ":0")
-        has_scrot = shutil.which("scrot") is not None
-        has_import = shutil.which("import") is not None
-        has_xdotool = shutil.which("xdotool") is not None
-        has_x11vnc = shutil.which("x11vnc") is not None
-
-        # Check if port 5900 or any VNC process is running
-        vnc_running = False
-        try:
-            p = subprocess.run(["pgrep", "-f", "vnc|x11vnc|vino"], capture_output=True, text=True)
-            if p.returncode == 0 and p.stdout.strip():
-                vnc_running = True
-        except Exception:
-            pass
-
-        # Try to detect screen resolution
-        width, height = 1920, 1080
-        try:
-            xd = subprocess.run(["xdpyinfo"], capture_output=True, text=True, timeout=3)
-            for line in xd.stdout.splitlines():
-                if "dimensions:" in line:
-                    parts = line.split()[1].split("x")
-                    width, height = int(parts[0]), int(parts[1])
-                    break
-        except Exception:
-            pass
-
-        self._send_json(200, {
-            "status": "online",
-            "vnc_running": vnc_running,
-            "rfb_port": 5900,
-            "display": display,
-            "resolution": {"width": width, "height": height},
-            "tools": {
-                "scrot": has_scrot,
-                "import": has_import,
-                "xdotool": has_xdotool,
-                "x11vnc": has_x11vnc
-            },
-            "setup_command": "sudo apt-get install -y x11vnc xdotool scrot && x11vnc -display :0 -forever -nopw -rfbport 5900 &"
-        })
-
-    def _handle_vnc_frame(self):
-        """Captures and serves the current desktop frame as a JPEG image."""
-        tmp_frame = "/tmp/heading_vnc_frame.jpg"
-        display = os.environ.get("DISPLAY", ":0")
-        env = os.environ.copy()
-        env["DISPLAY"] = display
-
-        captured = False
-        if shutil.which("scrot"):
-            try:
-                subprocess.run(["scrot", "-o", "-q", "55", tmp_frame], env=env, timeout=4, capture_output=True)
-                if os.path.exists(tmp_frame) and os.path.getsize(tmp_frame) > 0:
-                    captured = True
-            except Exception:
-                pass
-
-        if not captured and shutil.which("import"):
-            try:
-                subprocess.run(["import", "-window", "root", "-quality", "55", tmp_frame], env=env, timeout=4, capture_output=True)
-                if os.path.exists(tmp_frame) and os.path.getsize(tmp_frame) > 0:
-                    captured = True
-            except Exception:
-                pass
-
-        if captured and os.path.exists(tmp_frame):
-            try:
-                with open(tmp_frame, "rb") as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "image/jpeg")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(data)
-                return
-            except Exception as e:
-                pass
-
-        # Fallback dynamic SVG frame showing live system desktop telemetry
-        svg = self._generate_virtual_desktop_svg()
-        svg_bytes = svg.encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "image/svg+xml")
-        self.send_header("Content-Length", str(len(svg_bytes)))
-        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        self.wfile.write(svg_bytes)
-
-    def _generate_virtual_desktop_svg(self):
-        hostname = socket.gethostname()
-        distro = self._get_distro_name()
-        uptime_sec = int(time.time() - state.start_time)
-        t_str = time.strftime("%H:%M:%S UTC")
-        return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#020914"/>
-      <stop offset="50%" stop-color="#04182b"/>
-      <stop offset="100%" stop-color="#01060e"/>
-    </linearGradient>
-    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#00B8FF"/>
-      <stop offset="100%" stop-color="#33CFFF"/>
-    </linearGradient>
-  </defs>
-  <rect width="1280" height="720" fill="url(#bg)"/>
-  <!-- Top GNOME / Ubuntu Panel -->
-  <rect width="1280" height="36" fill="#03101c" opacity="0.95"/>
-  <text x="24" y="24" fill="#00B8FF" font-family="monospace" font-size="14" font-weight="bold">HEADING AI // UBUNTU DESKTOP (VNC RFB:5900)</text>
-  <text x="640" y="24" fill="#ffffff" font-family="sans-serif" font-size="14" text-anchor="middle">{t_str}</text>
-  <text x="1256" y="24" fill="#00FF9D" font-family="monospace" font-size="13" text-anchor="end">● CONNECTED</text>
-
-  <!-- Left Ubuntu Dock -->
-  <rect y="36" width="60" height="684" fill="#020a14" opacity="0.9"/>
-  <circle cx="30" cy="70" r="16" fill="#00B8FF" opacity="0.8"/>
-  <circle cx="30" cy="120" r="16" fill="#2F6BFF" opacity="0.8"/>
-  <circle cx="30" cy="170" r="16" fill="#33CFFF" opacity="0.8"/>
-
-  <!-- Terminal Window -->
-  <rect x="120" y="90" width="1040" height="560" rx="12" fill="#020813" stroke="#00B8FF" stroke-width="1.5" opacity="0.98"/>
-  <rect x="120" y="90" width="1040" height="38" rx="12" fill="#05172b"/>
-  <circle cx="145" cy="109" r="6" fill="#FF3B69"/>
-  <circle cx="165" cy="109" r="6" fill="#FFB800"/>
-  <circle cx="185" cy="109" r="6" fill="#00FF9D"/>
-  <text x="640" y="114" fill="#8AA4B8" font-family="monospace" font-size="13" text-anchor="middle">veer@{hostname}: ~ (bash)</text>
-
-  <!-- Terminal Content -->
-  <text x="150" y="170" fill="#00B8FF" font-family="monospace" font-size="16">veer@{hostname}:~$ heading-agent --status</text>
-  <text x="150" y="205" fill="#00FF9D" font-family="monospace" font-size="14">[✓] Ubuntu Daemon Active: v{VERSION}</text>
-  <text x="150" y="235" fill="#A2C4D8" font-family="monospace" font-size="14">OS: {distro} | Host: {hostname} | Safe Mode: {'ACTIVE' if state.safe_mode else 'DISABLED'}</text>
-  <text x="150" y="265" fill="#A2C4D8" font-family="monospace" font-size="14">Uptime: {uptime_sec}s | Commands Executed: {len(state.command_history)}</text>
-  <text x="150" y="305" fill="#00B8FF" font-family="monospace" font-size="16">veer@{hostname}:~$ rvnc --listen 5900</text>
-  <text x="150" y="340" fill="#FFE082" font-family="monospace" font-size="14">[INFO] RFB VNC API Server Ready. Touch screen to interact with mouse &amp; keyboard.</text>
-  <text x="150" y="380" fill="#33CFFF" font-family="monospace" font-size="16">veer@{hostname}:~$ _</text>
-</svg>"""
-
-    def _handle_vnc_mouse(self, data):
-        """Simulates mouse movements, clicks, and drags on Ubuntu GUI."""
-        action = data.get("action", "click")  # "click", "move", "mousedown", "mouseup", "doubleclick"
-        x = int(data.get("x", 0))
-        y = int(data.get("y", 0))
-        button = int(data.get("button", 1))
-
-        if not shutil.which("xdotool"):
-            self._send_json(200, {
-                "success": False,
-                "message": "Mouse automation requires 'xdotool'. Run 'sudo apt-get install -y xdotool'.",
-                "xdotool_available": False
-            })
-            return
-
-        display = os.environ.get("DISPLAY", ":0")
-        env = os.environ.copy()
-        env["DISPLAY"] = display
-
-        try:
-            if action == "move":
-                subprocess.run(["xdotool", "mousemove", str(x), str(y)], env=env, timeout=3)
-            elif action == "click":
-                subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", str(button)], env=env, timeout=3)
-            elif action == "mousedown":
-                subprocess.run(["xdotool", "mousemove", str(x), str(y), "mousedown", str(button)], env=env, timeout=3)
-            elif action == "mouseup":
-                subprocess.run(["xdotool", "mousemove", str(x), str(y), "mouseup", str(button)], env=env, timeout=3)
-            elif action == "doubleclick":
-                subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", "--repeat", "2", "--delay", "100", str(button)], env=env, timeout=3)
-
-            self._send_json(200, {
-                "success": True,
-                "action": action,
-                "x": x,
-                "y": y,
-                "button": button
-            })
-        except Exception as e:
-            self._send_json(500, {"error": f"VNC mouse error: {str(e)}"})
-
 def main():
     global state
     parser = argparse.ArgumentParser(description="HEADING AI Ubuntu System Control Daemon")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Port to listen on (default 8765)")
-    parser.add_argument("--host", default=DEFAULT_HOST, help="Host to bind to (default 0.0.0.0)")
-    parser.add_argument("--token", default="heading-secret-2026", help="Bearer auth token required for requests")
+    parser.add_argument("--host", default=DEFAULT_HOST, help="Host to bind to (default 127.0.0.1)")
+    parser.add_argument("--token", default=None, help="Bearer auth token required for requests (auto-generated if omitted)")
     parser.add_argument("--dir", default=None, help="Allowed working directory (default: user home)")
     parser.add_argument("--unsafe", action="store_true", help="Disable Safe Mode protection")
 
     args = parser.parse_args()
+    resolved_token = args.token or secrets.token_urlsafe(24)
 
     state = HeadingAgentState(
-        auth_token=args.token,
+        auth_token=resolved_token,
         safe_mode=not args.unsafe,
         allowed_dir=args.dir
     )
@@ -659,7 +509,7 @@ def main():
     print(f"  HEADING AI — Ubuntu System Control Daemon v{VERSION}")
     print(f"==================================================")
     print(f"  Bound to:      http://{args.host}:{args.port}")
-    print(f"  Auth Token:    {args.token}")
+    print(f"  Auth Token:    {resolved_token}")
     print(f"  Allowed Dir:   {state.allowed_dir}")
     print(f"  Safe Mode:     {'ACTIVE (Hazardous commands blocked)' if state.safe_mode else 'DISABLED'}")
     print(f"--------------------------------------------------")

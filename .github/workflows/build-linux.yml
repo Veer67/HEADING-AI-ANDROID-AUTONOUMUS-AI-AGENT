@@ -1,0 +1,70 @@
+name: Build Linux Desktop Packages (.deb & .AppImage)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-linux:
+    name: Build HEADING AI Linux Packages
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Linux packaging tools (jpackage / AppImage)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg dpkg-dev fakeroot binutils rpm squashfs-tools
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
+
+      - name: Grant gradlew execute permission
+        run: chmod +x gradlew
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify zero Android-only imports in desktop module
+        run: |
+          if grep -rnE "import android\.|import androidx\.(activity|appcompat|core|datastore|lifecycle|navigation|room|security|test|webkit|work)" desktop/src; then
+            echo "Found Android-only imports in desktop/src!"
+            exit 1
+          fi
+
+      - name: Run Desktop JVM unit tests
+        run: ./gradlew :desktop:test --no-daemon --stacktrace --max-workers=2
+
+      - name: Package Linux .deb and .AppImage
+        run: ./gradlew :desktop:packageReleaseDeb :desktop:packageReleaseAppImage --no-daemon --stacktrace --max-workers=2
+
+      - name: Upload Linux .deb package
+        uses: actions/upload-artifact@v4
+        with:
+          name: heading-ai-linux-deb
+          path: desktop/build/compose/binaries/main-release/deb/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Linux .AppImage package
+        uses: actions/upload-artifact@v4
+        with:
+          name: heading-ai-linux-appimage
+          path: desktop/build/compose/binaries/main-release/appImage/*.AppImage
+          if-no-files-found: error
+          retention-days: 30

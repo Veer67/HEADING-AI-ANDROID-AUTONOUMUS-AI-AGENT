@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -195,13 +196,60 @@ class HeadingConversationService : Service() {
             }
         }
 
+        /** Re-evaluates the Floating Overlay Robo visibility and state immediately (e.g. after permission grant or settings save). */
+        fun refreshTaskOverlay() {
+            val service = activeInstance ?: return
+            val app = service.applicationContext as? HeadingApp ?: return
+            service.mainOverlayHandler.post {
+                service.taskProgressOverlay?.renderState(
+                    snapshot = app.agentOrchestrator.taskSnapshot.value,
+                    storeState = service.taskExecutionStore.snapshot(),
+                    isSessionOn = _isSessionOn.value,
+                    isStandby = _isStandby.value,
+                    conversationState = _conversationState.value,
+                    audioLevel = _audioLevel.value
+                )
+            }
+        }
+
+        fun pauseStoreTaskFromHud() {
+            val service = activeInstance ?: return
+            service.isAutonomousTaskRunning = false
+            service.autonomousLoopJob?.cancel()
+            service.autonomousLoopJob = null
+            service.taskExecutionStore.pause("Paused by user from Overlay Robo.")
+        }
+
+        fun resumeStoreTaskFromHud() {
+            val service = activeInstance ?: return
+            val resumed = service.taskExecutionStore.startOrResume("", allowNeedsUserResume = true)
+            val nextStep = resumed.remainingSteps.firstOrNull() ?: resumed.goal
+            service.sendTextTurn("Resume the task from step ${resumed.nextStepNumber}: $nextStep")
+        }
+
+        fun cancelStoreTaskFromHud() {
+            val service = activeInstance ?: return
+            service.isAutonomousTaskRunning = false
+            service.autonomousStepCount = 0
+            service.autonomousLoopJob?.cancel()
+            service.autonomousLoopJob = null
+            service.taskExecutionStore.cancel("Stopped by user from Overlay Robo.")
+        }
+
+        fun stopSessionFromHud() {
+            val service = activeInstance ?: return
+            service.mainOverlayHandler.post { service.fullStop() }
+        }
+
         /** True while a foreground instance of this service exists in any mode. */
         fun isServiceRunning(): Boolean = activeInstance != null
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val preferences by lazy { (applicationContext as HeadingApp).preferences }
-    private val taskExecutionStore by lazy { TaskExecutionStore(applicationContext) }
+    private val taskExecutionStore by lazy {
+        (applicationContext as? HeadingApp)?.taskExecutionStore ?: TaskExecutionStore(applicationContext)
+    }
 
     // --- Active-conversation components ---
     private var audioRecorder: AudioRecorder? = null
@@ -328,6 +376,14 @@ class HeadingConversationService : Service() {
         initTaskProgressOverlayObserver()
     }
 
+    private data class OverlayRenderInputs(
+        val snapshot: heading.ai.ztra.agent.AgentTaskSnapshot?,
+        val storeState: TaskExecutionStore.State?,
+        val isSessionOn: Boolean,
+        val isStandby: Boolean,
+        val conversationState: ConversationState
+    )
+
     private fun initTaskProgressOverlayObserver() {
         val app = applicationContext as? HeadingApp ?: return
         taskProgressOverlay = heading.ai.ztra.ui.agent.TaskProgressOverlay(
@@ -336,7 +392,28 @@ class HeadingConversationService : Service() {
             onPause = { app.agentOrchestrator.pause() },
             onResume = { app.agentOrchestrator.resume() },
             onCancel = { app.agentOrchestrator.cancel() },
-            onDismiss = { app.agentOrchestrator.dismissTaskHud() }
+            onDismiss = { app.agentOrchestrator.dismissTaskHud() },
+            onPauseStore = {
+                isAutonomousTaskRunning = false
+                autonomousLoopJob?.cancel()
+                autonomousLoopJob = null
+                taskExecutionStore.pause("Paused by user from Overlay Robo.")
+            },
+            onResumeStore = {
+                val resumed = taskExecutionStore.startOrResume("", allowNeedsUserResume = true)
+                val nextStep = resumed.remainingSteps.firstOrNull() ?: resumed.goal
+                sendTextTurn("Resume the task from step ${resumed.nextStepNumber}: $nextStep")
+            },
+            onCancelStore = {
+                isAutonomousTaskRunning = false
+                autonomousStepCount = 0
+                autonomousLoopJob?.cancel()
+                autonomousLoopJob = null
+                taskExecutionStore.cancel("Stopped by user from Overlay Robo.")
+            },
+            onStopSession = {
+                mainOverlayHandler.post { fullStop() }
+            }
         )
         automationCursorOverlay = heading.ai.ztra.ui.agent.AutomationCursorOverlay(
             context = applicationContext,
@@ -344,9 +421,45 @@ class HeadingConversationService : Service() {
             preferAccessibilityOverlay = false
         )
         serviceScope.launch {
-            app.agentOrchestrator.taskSnapshot.collect { snap ->
+            combine(
+                app.agentOrchestrator.taskSnapshot,
+                taskExecutionStore.stateFlow,
+                _isSessionOn,
+                _isStandby,
+                _conversationState
+            ) { snap, storeState, sessionOn, standby, convState ->
+                OverlayRenderInputs(
+                    snapshot = snap,
+                    storeState = storeState,
+                    isSessionOn = sessionOn,
+                    isStandby = standby,
+                    conversationState = convState
+                )
+            }.collect { inputs ->
                 mainOverlayHandler.post {
-                    taskProgressOverlay?.renderSnapshot(snap)
+                    taskProgressOverlay?.renderState(
+                        snapshot = inputs.snapshot,
+                        storeState = inputs.storeState,
+                        isSessionOn = inputs.isSessionOn,
+                        isStandby = inputs.isStandby,
+                        conversationState = inputs.conversationState,
+                        audioLevel = _audioLevel.value
+                    )
+                }
+            }
+        }
+        serviceScope.launch {
+            var lastDispatchedAt = 0L
+            var lastDispatchedLevel = -1f
+            _audioLevel.collect { level ->
+                val now = System.currentTimeMillis()
+                val delta = kotlin.math.abs(level - lastDispatchedLevel)
+                if (now - lastDispatchedAt >= 35L || (level == 0f && lastDispatchedLevel > 0.02f) || delta >= 0.08f) {
+                    lastDispatchedAt = now
+                    lastDispatchedLevel = level
+                    mainOverlayHandler.post {
+                        taskProgressOverlay?.updateAudioLevel(level)
+                    }
                 }
             }
         }
@@ -1095,6 +1208,26 @@ class HeadingConversationService : Service() {
     @Volatile
     private var pendingGenericCommand: heading.ai.ztra.automation.command.HeadingCommand? = null
 
+    private suspend fun awaitTransitionAndInspectScreen(
+        baselineEventMs: Long,
+        minWaitMs: Long,
+        maxWaitMs: Long,
+        expectedPackageHint: String? = null
+    ): String {
+        val a11y = heading.ai.ztra.automation.accessibility.HeadingAccessibilityService.instance
+        if (a11y != null) {
+            a11y.awaitUiTransition(
+                baselineEventMs = baselineEventMs,
+                minDelayMs = minWaitMs,
+                maxWaitMs = maxWaitMs,
+                expectedPackageSubstring = expectedPackageHint
+            )
+        } else {
+            delay(minWaitMs)
+        }
+        return heading.ai.ztra.vision.VisualTaskOrchestrator.getInstance().inspectScreen(waitForContent = true)
+    }
+
     /**
      * Executes a tool call from Gemini. Called both from the direct onToolCall path
      * (when owner is already verified) and from processPendingToolCalls (after verification completes).
@@ -1112,7 +1245,8 @@ class HeadingConversationService : Service() {
 
                 val isDeviceAutomationTool = name in setOf(
                     "open_app", "open_website", "search_in_chrome",
-                    "click_ui_element", "type_text", "cursor_control", "scroll_screen", "press_key"
+                    "click_ui_element", "type_text", "cursor_control", "move_cursor", "click_cursor",
+                    "scroll_screen", "press_key"
                 )
                 val isTaskMemoryTool = name in setOf("save_task_plan", "complete_task_step")
                 val isAutomationTool = isDeviceAutomationTool || isTaskMemoryTool
@@ -1163,6 +1297,7 @@ class HeadingConversationService : Service() {
                     "open_app" -> {
                         val appName = args.optString("app_name", "")
                         val appNumber = if (args.has("app_number")) args.optInt("app_number", 1) else null
+                        val baselineEvent = heading.ai.ztra.automation.accessibility.HeadingAccessibilityService.instance?.lastUiEventTimestampMs ?: 0L
 
                         // 1. ALWAYS try launching the installed native app FIRST using AppLauncher!
                         val launched = heading.ai.ztra.util.AppLauncher.launchApp(this@HeadingConversationService, appName, appNumber)
@@ -1170,9 +1305,7 @@ class HeadingConversationService : Service() {
                             Log.i("HeadingService", "open_app: launched native app '$appName'")
                             result.put("success", true)
                             result.put("message", "Opened $appName app.")
-                            delay(600)
-                            val orchestrator = heading.ai.ztra.vision.VisualTaskOrchestrator.getInstance()
-                            val summary = orchestrator.inspectScreen(waitForContent = true)
+                            val summary = awaitTransitionAndInspectScreen(baselineEvent, minWaitMs = 140L, maxWaitMs = 520L)
                             if (summary.isNotBlank()) {
                                 result.put("current_screen_elements", summary)
                             }
@@ -1185,9 +1318,7 @@ class HeadingConversationService : Service() {
                                 result.put("success", webLaunched)
                                 result.put("message", if (webLaunched) "App '$appName' is not installed. Opened $directWebUrl in Chrome." else "Failed to open $directWebUrl.")
                                 if (webLaunched) {
-                                    delay(1200)
-                                    val orchestrator = heading.ai.ztra.vision.VisualTaskOrchestrator.getInstance()
-                                    val summary = orchestrator.inspectScreen(waitForContent = true)
+                                    val summary = awaitTransitionAndInspectScreen(baselineEvent, minWaitMs = 240L, maxWaitMs = 780L, expectedPackageHint = "chrome")
                                     if (summary.isNotBlank()) {
                                         result.put("current_screen_elements", summary)
                                     }
@@ -1222,13 +1353,12 @@ class HeadingConversationService : Service() {
                         if (targetUrls.isEmpty() && query.isNotBlank()) {
                             targetUrls.add("https://www.google.com/search?q=${Uri.encode(query)}")
                         }
+                        val baselineEvent = heading.ai.ztra.automation.accessibility.HeadingAccessibilityService.instance?.lastUiEventTimestampMs ?: 0L
                         val ok = app.phoneControlManager.openUrlsInChromeTabs(targetUrls)
                         result.put("success", ok)
                         if (ok) {
                             result.put("message", if (targetUrls.size > 1) "Opened ${targetUrls.size} websites in separate Chrome tabs: ${targetUrls.joinToString(", ")}." else "Opened ${targetUrls.firstOrNull() ?: "website"} in Chrome.")
-                            delay(1000)
-                            val orchestrator = heading.ai.ztra.vision.VisualTaskOrchestrator.getInstance()
-                            val summary = orchestrator.inspectScreen(waitForContent = true)
+                            val summary = awaitTransitionAndInspectScreen(baselineEvent, minWaitMs = 220L, maxWaitMs = 720L, expectedPackageHint = "chrome")
                             if (summary.isNotBlank()) {
                                 result.put("current_screen_elements", summary)
                             }
@@ -1240,13 +1370,12 @@ class HeadingConversationService : Service() {
                     "search_in_chrome" -> {
                         val query = args.optString("query", "").trim()
                         val extracted = app.phoneControlManager.extractUrlsFromText(query)
+                        val baselineEvent = heading.ai.ztra.automation.accessibility.HeadingAccessibilityService.instance?.lastUiEventTimestampMs ?: 0L
                         if (extracted.isNotEmpty()) {
                             val ok = app.phoneControlManager.openUrlsInChromeTabs(extracted)
                             result.put("success", ok)
                             result.put("message", if (extracted.size > 1) "Opened ${extracted.size} websites in separate Chrome tabs: ${extracted.joinToString(", ")}." else "Opened ${extracted.first()} in Chrome.")
-                            delay(1000)
-                            val orchestrator = heading.ai.ztra.vision.VisualTaskOrchestrator.getInstance()
-                            val summary = orchestrator.inspectScreen(waitForContent = true)
+                            val summary = awaitTransitionAndInspectScreen(baselineEvent, minWaitMs = 220L, maxWaitMs = 720L, expectedPackageHint = "chrome")
                             if (summary.isNotBlank()) {
                                 result.put("current_screen_elements", summary)
                             }
@@ -1256,9 +1385,7 @@ class HeadingConversationService : Service() {
                             val ok = app.phoneControlManager.openUrlsInChromeTabs(listOf(searchUrl))
                             result.put("success", ok)
                             result.put("message", if (targetUrl != null) "Opened $targetUrl in Chrome." else "Searched \"$query\" in Chrome.")
-                            delay(1200)
-                            val orchestrator = heading.ai.ztra.vision.VisualTaskOrchestrator.getInstance()
-                            val summary = orchestrator.inspectScreen(waitForContent = true)
+                            val summary = awaitTransitionAndInspectScreen(baselineEvent, minWaitMs = 240L, maxWaitMs = 780L, expectedPackageHint = "chrome")
                             if (summary.isNotBlank()) {
                                 result.put("current_screen_elements", summary)
                             }
@@ -1610,6 +1737,26 @@ class HeadingConversationService : Service() {
                         result.put("screen_summary", summary)
                         result.put("message", if (summary.isNotBlank()) "Screen inspected." else "Screen inspection returned no usable content.")
                         taskExecutionStore.recordScreen(summary)
+                    }
+
+                    "move_cursor", "click_cursor", "share_file", "start_background_task", "hardware_capabilities", "capture_camera_photo" -> {
+                        val dispatchRes = app.toolExecutor.execute(
+                            toolId = name,
+                            args = args,
+                            taskId = taskExecutionStore.snapshot()?.taskId ?: "live-session",
+                            allowInteractiveConfirmation = true
+                        )
+                        result.put("success", dispatchRes.success)
+                        result.put("message", dispatchRes.outputSummary)
+                        if (dispatchRes.evidence.isNotBlank()) {
+                            result.put("verification_evidence", dispatchRes.evidence)
+                        }
+                        if (dispatchRes.requiresConfirmation) {
+                            result.put("requires_confirmation", true)
+                        }
+                        if (!dispatchRes.success && dispatchRes.error.isNotBlank()) {
+                            result.put("error", dispatchRes.error)
+                        }
                     }
 
                     else -> {

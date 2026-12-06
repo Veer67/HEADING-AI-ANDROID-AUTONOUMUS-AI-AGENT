@@ -1,6 +1,7 @@
 package heading.ai.ztra.audio
 
 import android.content.Context
+import android.os.Build
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import heading.ai.ztra.data.memory.VoiceProfileDao
@@ -98,6 +99,7 @@ class VoiceLibraryManager(
     }
 
     fun isOnDeviceSpeechRecognizerAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         return try {
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         } catch (_: Throwable) {

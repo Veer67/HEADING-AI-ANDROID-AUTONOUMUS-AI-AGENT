@@ -79,15 +79,15 @@ class ScreenCaptureManager private constructor() {
         this.onFrameCallback = frameListener
         this.framesSent = 0
 
-        val originalWidth = metrics.widthPixels
-        val originalHeight = metrics.heightPixels
-        val density = metrics.densityDpi
+        val originalWidth = metrics.widthPixels.coerceAtLeast(2)
+        val originalHeight = metrics.heightPixels.coerceAtLeast(2)
+        val density = metrics.densityDpi.coerceAtLeast(160)
 
-        // Target 768px max dimension (Google's official specification for Gemini Multimodal Live API)
+        // Target downscaled max dimension for crisp vision frames without memory churn
         val maxDimension = 512f
         val scale = (maxDimension / maxOf(originalWidth, originalHeight)).coerceAtMost(1.0f)
-        val captureWidth = (originalWidth * scale).toInt() and 1.inv() // must be even
-        val captureHeight = (originalHeight * scale).toInt() and 1.inv()
+        val captureWidth = ((originalWidth * scale).toInt() and 1.inv()).coerceAtLeast(2) // must be even >= 2
+        val captureHeight = ((originalHeight * scale).toInt() and 1.inv()).coerceAtLeast(2)
 
         Log.i(TAG, "Starting screen capture: ${captureWidth}x${captureHeight} (orig: ${originalWidth}x${originalHeight}) at density $density")
 

@@ -65,18 +65,20 @@ fun HomeWelcomeBanner(
     modifier: Modifier = Modifier
 ) {
     val perf = LocalHeadingPerformanceProfile.current
-    val useCutCorners = LocalHeadingUiStyle.current.useCutCorners
-    val glassShape = RoundedCornerShape(16.dp)
+    val currentStyle = LocalHeadingUiStyle.current
+    val useCutCorners = currentStyle.useCutCorners
+    val isMinimal = currentStyle == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
+    val glassShape = RoundedCornerShape(if (isMinimal) 12.dp else 16.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 72.dp)
+            .defaultMinSize(minHeight = 68.dp)
             .then(
                 if (!useCutCorners) {
                     Modifier
                         .clip(glassShape)
                         .background(HeadingBrushes.CardBackgroundGradient)
-                        .border(1.25.dp, HeadingColors.BorderCyanBright, glassShape)
+                        .border(if (isMinimal) 1.dp else 1.25.dp, if (isMinimal) HeadingColors.BorderCyan else HeadingColors.BorderCyanBright, glassShape)
                 } else {
                     Modifier
                 }
@@ -127,7 +129,7 @@ fun HomeWelcomeBanner(
                         drawPath(path = innerHex, color = HeadingColors.BorderInnerHairline, style = innerStroke)
                         drawLine(Color.White.copy(alpha = 0.85f), Offset(w * 0.34f, topY), Offset(w * 0.66f, topY), flareStroke, StrokeCap.Round)
                         drawLine(HeadingColors.CyanGlow, Offset(w * 0.36f, botY), Offset(w * 0.64f, botY), flareStroke, StrokeCap.Round)
-                    } else {
+                    } else if (!isMinimal) {
                         drawLine(HeadingColors.CyanBright.copy(alpha = 0.72f), Offset(w * 0.22f, topY), Offset(w * 0.78f, topY), 1.3.dp.toPx(), StrokeCap.Round)
                     }
                 }
@@ -180,12 +182,13 @@ fun HomeQuickTile(
     modifier: Modifier = Modifier
 ) {
     val layout = LocalHeadingLayoutSpec.current
+    val isMinimal = LocalHeadingUiStyle.current == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
     val shape = HeadingHudShape(10.dp)
     Surface(
         onClick = onClick,
         shape = shape,
         color = HeadingColors.SurfaceCard,
-        border = BorderStroke(1.25.dp, HeadingColors.BorderCyan),
+        border = BorderStroke(if (isMinimal) 1.dp else 1.25.dp, HeadingColors.BorderCyan),
         modifier = modifier
             .defaultMinSize(minHeight = 76.dp)
             .testTag(testTag)
@@ -207,12 +210,13 @@ fun HomeQuickTile(
                     modifier = Modifier
                         .size(34.dp)
                         .background(
-                            Brush.radialGradient(listOf(HeadingColors.CyanGlow.copy(alpha = 0.25f), Color.Transparent)),
+                            if (isMinimal) Brush.radialGradient(listOf(HeadingColors.SurfaceElevated, HeadingColors.SurfaceElevated))
+                            else Brush.radialGradient(listOf(HeadingColors.CyanGlow.copy(alpha = 0.25f), Color.Transparent)),
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = label, tint = HeadingColors.CyanBright, modifier = Modifier.size(22.dp))
+                    Icon(icon, contentDescription = label, tint = if (isMinimal) HeadingColors.CyanGlow else HeadingColors.CyanBright, modifier = Modifier.size(20.dp))
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -289,10 +293,11 @@ internal fun HomeInputComposerPill(
     onSubmit: (String) -> Unit,
     onEmptySubmit: () -> Unit
 ) {
+    val isMinimal = LocalHeadingUiStyle.current == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
     Surface(
         color = HeadingColors.SurfaceCard,
-        border = BorderStroke(1.3.dp, HeadingColors.BorderCyanBright),
-        shape = RoundedCornerShape(30.dp),
+        border = BorderStroke(if (isMinimal) 1.dp else 1.3.dp, if (isMinimal) HeadingColors.BorderCyanBright else HeadingColors.BorderCyanBright),
+        shape = RoundedCornerShape(if (isMinimal) 16.dp else 30.dp),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
@@ -301,9 +306,8 @@ internal fun HomeInputComposerPill(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(
-                        listOf(HeadingColors.SurfaceElevated.copy(alpha = 0.85f), HeadingColors.DeepNavy.copy(alpha = 0.95f))
-                    )
+                    if (isMinimal) Brush.verticalGradient(listOf(HeadingColors.SurfaceCard, HeadingColors.SurfaceCard))
+                    else Brush.verticalGradient(listOf(HeadingColors.SurfaceElevated.copy(alpha = 0.85f), HeadingColors.DeepNavy.copy(alpha = 0.95f)))
                 )
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -317,15 +321,21 @@ internal fun HomeInputComposerPill(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .drawBehind {
-                            drawCircle(
-                                Brush.radialGradient(listOf(HeadingColors.CyanGlow.copy(alpha = 0.5f), Color.Transparent)),
-                                radius = size.minDimension * 0.68f
-                            )
-                        }
+                        .then(
+                            if (isMinimal) Modifier
+                            else Modifier.drawBehind {
+                                drawCircle(
+                                    Brush.radialGradient(listOf(HeadingColors.CyanGlow.copy(alpha = 0.5f), Color.Transparent)),
+                                    radius = size.minDimension * 0.68f
+                                )
+                            }
+                        )
                         .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(HeadingColors.CyanGlow, HeadingColors.CyanCore, HeadingColors.CyanDeep)))
-                        .border(1.2.dp, HeadingColors.CyanBright, CircleShape),
+                        .background(
+                            if (isMinimal) Brush.radialGradient(listOf(HeadingColors.CyanCore, HeadingColors.CyanDeep))
+                            else Brush.radialGradient(listOf(HeadingColors.CyanGlow, HeadingColors.CyanCore, HeadingColors.CyanDeep))
+                        )
+                        .border(1.dp, if (isMinimal) HeadingColors.CyanGlow.copy(alpha = 0.6f) else HeadingColors.CyanBright, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.Mic, contentDescription = "Speak to HEADING", tint = Color.White, modifier = Modifier.size(20.dp))

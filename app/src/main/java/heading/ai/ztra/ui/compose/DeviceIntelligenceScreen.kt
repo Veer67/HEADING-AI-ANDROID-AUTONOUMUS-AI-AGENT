@@ -53,6 +53,9 @@ import heading.ai.ztra.ui.theme.HeadingColors
 import heading.ai.ztra.ui.theme.LocalHeadingLayoutSpec
 import kotlinx.coroutines.launch
 
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material3.TextButton
+
 /**
  * Screen 11: Device & Runtime matching Reference Image 1 (col 1 row 3) with measured OS telemetry
  * and adaptive side-by-side cards on medium/expanded displays.
@@ -67,7 +70,8 @@ fun DeviceIntelligenceScreen(
     onMeasurePing: suspend () -> Long?,
     onOpenDiagnostics: () -> Unit,
     onBack: () -> Unit,
-    onOpenVoiceOverlay: () -> Unit
+    onOpenVoiceOverlay: () -> Unit,
+    extensions: HeadingAppExtensions = HeadingAppExtensions()
 ) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
@@ -205,6 +209,43 @@ fun DeviceIntelligenceScreen(
                         }
                     }
                 )
+            }
+
+            extensions.hardwareCapabilityReport?.let { capReport ->
+                HudCard(modifier = Modifier.testTag("hardware_capability_card")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Sensors, contentDescription = null, tint = HeadingColors.CyanGlow, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hardware Capability Audit [Measured]", color = HeadingColors.CyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val camSummary = if (capReport.cameras.isEmpty()) "None reported" else capReport.cameras.joinToString { "${it.lensFacing} (${it.hardwareLevel})" }
+                    TelemetryLine("Camera2 Modules (${capReport.cameras.size})", camSummary)
+                    val sensorSummary = if (capReport.sensors.isEmpty()) "None reported" else capReport.sensors.take(4).joinToString { it.typeLabel }
+                    TelemetryLine("Sensors (${capReport.sensors.size})", sensorSummary)
+                    TelemetryLine("Vibrator / Amp Control", if (capReport.hasVibrator) "Yes (amp=${capReport.vibratorAmplitudeControl})" else "Unavailable")
+                    TelemetryLine("Media Volume", "${capReport.musicStreamCurrentVolume}/${capReport.musicStreamMaxVolume}")
+                    TelemetryLine("Hardware Keystore", if (capReport.hardwareKeystoreActive) "Active (AES-GCM)" else "App-Scoped Fallback")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (capReport.canWriteSystemSettings) "WRITE_SETTINGS: Granted" else "WRITE_SETTINGS: Disabled",
+                            color = if (capReport.canWriteSystemSettings) HeadingColors.NeonGreen else HeadingColors.TelemetryGold,
+                            fontSize = 12.sp
+                        )
+                        if (!capReport.canWriteSystemSettings) {
+                            TextButton(
+                                onClick = extensions.onRequestWriteSettingsPermission,
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp).testTag("hw_grant_write_settings_btn")
+                            ) {
+                                Text("Grant", color = HeadingColors.CyanBright, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

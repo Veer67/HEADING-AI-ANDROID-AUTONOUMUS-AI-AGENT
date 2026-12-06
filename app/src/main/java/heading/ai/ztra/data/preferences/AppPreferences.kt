@@ -9,6 +9,17 @@ import heading.ai.ztra.data.model.GeminiConstants
 import heading.ai.ztra.security.SecretStorage
 import heading.ai.ztra.ui.theme.HeadingUiStyle
 
+enum class MotionIntensity(val label: String, val summary: String) {
+    LOW("Low", "Minimal pulse, paused orbital rotation & battery saver"),
+    BALANCED("Balanced", "Adaptive hardware-aware Cyber-Jarvis HUD motion"),
+    HIGH("High", "Full multi-layer glow & smooth orbital telemetry");
+
+    companion object {
+        fun fromKey(raw: String?): MotionIntensity =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: BALANCED
+    }
+}
+
 class AppPreferences(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     val secretStorage: SecretStorage = SecretStorage(context)
@@ -47,6 +58,7 @@ class AppPreferences(context: Context) {
         private const val KEY_USE_COMPOSE_UI = "key_use_compose_ui"
         private const val KEY_ONBOARDING_DONE = "key_onboarding_done"
         private const val KEY_REDUCED_MOTION = "key_reduced_motion"
+        private const val KEY_MOTION_INTENSITY = "key_motion_intensity"
         private const val KEY_OFFLINE_ONLY = "key_offline_only"
         private const val KEY_NETWORK_MODE = "key_network_mode"
         private const val KEY_EXPLICIT_FALLBACK_CONSENT = "key_explicit_fallback_consent"
@@ -63,6 +75,8 @@ class AppPreferences(context: Context) {
         private const val KEY_ACTIVE_CHAT_SESSION_ID = "key_active_chat_session_id"
         private const val KEY_PREFERRED_STT_PROVIDER = "key_preferred_stt_provider"
         private const val KEY_PREFERRED_TTS_PROVIDER = "key_preferred_tts_provider"
+        private const val KEY_ELEVENLABS_MODEL_ID = "key_elevenlabs_model_id"
+        private const val KEY_ELEVENLABS_VOICE_ID = "key_elevenlabs_voice_id"
         private const val KEY_WAKE_WORD_ENABLED = "key_wake_word_enabled"
         private const val KEY_MEMORY_RETENTION_DAYS = "key_memory_retention_days"
         private const val KEY_AUTO_PLAY_TTS = "key_auto_play_tts"
@@ -70,13 +84,28 @@ class AppPreferences(context: Context) {
         private const val KEY_OVERLAY_Y = "key_task_overlay_y"
         private const val KEY_TASK_HUD_ENABLED = "key_task_hud_enabled"
         private const val KEY_AUTOMATION_CURSOR_ENABLED = "key_automation_cursor_enabled"
+        private const val KEY_CURSOR_USE_ACCESSIBILITY_OVERLAY = "key_cursor_use_a11y_overlay"
+        private const val KEY_ACCESSIBILITY_CONSENT_EXPLAINED = "key_a11y_consent_explained"
+        private const val KEY_SHARE_REQUIRE_CONFIRMATION = "key_share_require_confirmation"
+        private const val KEY_SHARE_ALLOW_MULTIPLE = "key_share_allow_multiple"
+        private const val KEY_SHARE_INCLUDE_METADATA = "key_share_include_metadata"
+        private const val KEY_TERMUX_BRIDGE_ENABLED = "key_termux_bridge_enabled"
+        private const val KEY_TERMUX_BRIDGE_URL = "key_termux_bridge_url"
+        private const val KEY_FREE_TIER_PREFERRED = "key_free_tier_preferred"
+        private const val KEY_PAID_API_WARNING = "key_paid_api_warning"
+        private const val KEY_ROUTING_PRIORITY_MODE = "key_routing_priority_mode"
+        private const val KEY_BIOMETRIC_APP_LOCK = "key_biometric_app_lock"
+        private const val KEY_OFFLINE_CONTEXT_TOKENS = "key_offline_context_tokens"
+        private const val KEY_CUSTOM_AGENTS_JSON = "key_custom_agents_json"
+        private const val KEY_PROJECTS_WORKSPACE_JSON = "key_projects_workspace_json"
     }
 
     /**
-     * Restored Milestone 2 WebView HUD is the primary UI architecture (user can opt into Compose HUD).
+     * Unified Jetpack Compose + Material 3 Cyber-Jarvis HUD is the primary UI architecture
+     * (optional Legacy WebView HUD fallback remains configurable in Appearance Settings).
      */
     var useComposeUi: Boolean
-        get() = prefs.getBoolean(KEY_USE_COMPOSE_UI, false)
+        get() = prefs.getBoolean(KEY_USE_COMPOSE_UI, true)
         set(value) = prefs.edit().putBoolean(KEY_USE_COMPOSE_UI, value).apply()
 
     var uiStyle: HeadingUiStyle
@@ -89,7 +118,23 @@ class AppPreferences(context: Context) {
 
     var reducedMotion: Boolean
         get() = prefs.getBoolean(KEY_REDUCED_MOTION, false)
-        set(value) = prefs.edit().putBoolean(KEY_REDUCED_MOTION, value).apply()
+        set(value) {
+            prefs.edit()
+                .putBoolean(KEY_REDUCED_MOTION, value)
+                .apply()
+        }
+
+    var motionIntensity: MotionIntensity
+        get() {
+            if (reducedMotion) return MotionIntensity.LOW
+            return MotionIntensity.fromKey(prefs.getString(KEY_MOTION_INTENSITY, null))
+        }
+        set(value) {
+            prefs.edit()
+                .putString(KEY_MOTION_INTENSITY, value.name)
+                .putBoolean(KEY_REDUCED_MOTION, value == MotionIntensity.LOW)
+                .apply()
+        }
 
     var taskHudEnabled: Boolean
         get() = prefs.getBoolean(KEY_TASK_HUD_ENABLED, true)
@@ -98,6 +143,62 @@ class AppPreferences(context: Context) {
     var automationCursorEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTOMATION_CURSOR_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTOMATION_CURSOR_ENABLED, value).apply()
+
+    var cursorUseAccessibilityOverlay: Boolean
+        get() = prefs.getBoolean(KEY_CURSOR_USE_ACCESSIBILITY_OVERLAY, true)
+        set(value) = prefs.edit().putBoolean(KEY_CURSOR_USE_ACCESSIBILITY_OVERLAY, value).apply()
+
+    var accessibilityConsentExplained: Boolean
+        get() = prefs.getBoolean(KEY_ACCESSIBILITY_CONSENT_EXPLAINED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ACCESSIBILITY_CONSENT_EXPLAINED, value).apply()
+
+    var shareRequireConfirmation: Boolean
+        get() = prefs.getBoolean(KEY_SHARE_REQUIRE_CONFIRMATION, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHARE_REQUIRE_CONFIRMATION, value).apply()
+
+    var shareAllowMultipleFiles: Boolean
+        get() = prefs.getBoolean(KEY_SHARE_ALLOW_MULTIPLE, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHARE_ALLOW_MULTIPLE, value).apply()
+
+    var shareIncludeMetadataSummary: Boolean
+        get() = prefs.getBoolean(KEY_SHARE_INCLUDE_METADATA, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHARE_INCLUDE_METADATA, value).apply()
+
+    var termuxBridgeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TERMUX_BRIDGE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_TERMUX_BRIDGE_ENABLED, value).apply()
+
+    var termuxBridgeUrl: String
+        get() = prefs.getString(KEY_TERMUX_BRIDGE_URL, "http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
+        set(value) = prefs.edit().putString(KEY_TERMUX_BRIDGE_URL, value.trim()).apply()
+
+    var freeTierPreferred: Boolean
+        get() = prefs.getBoolean(KEY_FREE_TIER_PREFERRED, true)
+        set(value) = prefs.edit().putBoolean(KEY_FREE_TIER_PREFERRED, value).apply()
+
+    var paidApiWarningEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PAID_API_WARNING, true)
+        set(value) = prefs.edit().putBoolean(KEY_PAID_API_WARNING, value).apply()
+
+    var routingPriorityMode: String
+        get() = prefs.getString(KEY_ROUTING_PRIORITY_MODE, "AUTO") ?: "AUTO"
+        set(value) = prefs.edit().putString(KEY_ROUTING_PRIORITY_MODE, value.trim().uppercase()).apply()
+
+    var biometricAppLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BIOMETRIC_APP_LOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_BIOMETRIC_APP_LOCK, value).apply()
+
+    var offlineContextTokens: Int
+        get() = prefs.getInt(KEY_OFFLINE_CONTEXT_TOKENS, 2048).coerceIn(1024, 4096)
+        set(value) = prefs.edit().putInt(KEY_OFFLINE_CONTEXT_TOKENS, value.coerceIn(1024, 4096)).apply()
+
+    var customAgentsJson: String
+        get() = prefs.getString(KEY_CUSTOM_AGENTS_JSON, "[]") ?: "[]"
+        set(value) = prefs.edit().putString(KEY_CUSTOM_AGENTS_JSON, value).apply()
+
+    var projectsWorkspaceJson: String
+        get() = prefs.getString(KEY_PROJECTS_WORKSPACE_JSON, "[]") ?: "[]"
+        set(value) = prefs.edit().putString(KEY_PROJECTS_WORKSPACE_JSON, value).apply()
 
     var overlayX: Int
         get() = prefs.getInt(KEY_OVERLAY_X, 24)
@@ -169,6 +270,14 @@ class AppPreferences(context: Context) {
     var preferredTtsProvider: String
         get() = prefs.getString(KEY_PREFERRED_TTS_PROVIDER, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_PREFERRED_TTS_PROVIDER, value.trim().lowercase()).apply()
+
+    var elevenLabsModelId: String
+        get() = prefs.getString(KEY_ELEVENLABS_MODEL_ID, "eleven_flash_v2_5") ?: "eleven_flash_v2_5"
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_MODEL_ID, value.trim()).apply()
+
+    var elevenLabsVoiceId: String
+        get() = prefs.getString(KEY_ELEVENLABS_VOICE_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_VOICE_ID, value.trim()).apply()
 
     var wakeWordEnabled: Boolean
         get() = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, true)

@@ -3,6 +3,7 @@ package heading.ai.ztra.ui.compose
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import heading.ai.ztra.automation.browser.BrowserSessionSnapshot
+import heading.ai.ztra.automation.browser.HeadingBrowserController
 import heading.ai.ztra.automation.device.AutoClickerState
 import heading.ai.ztra.automation.skills.SkillExecutionReport
 import heading.ai.ztra.automation.skills.SkillValidationResult
@@ -211,10 +212,19 @@ internal fun HeadingSecondaryRouter(
                 scope.launch { snackbarHostState.showSnackbar("Voice & personality saved") }
             },
             onOpenVoiceLibrary = { onNavigate(HeadingScreen.VOICE_LIBRARY) },
-            onOpenVoiceEnrollment = onOpenVoiceEnrollment,
+            onOpenVoiceEnrollment = { onNavigate(HeadingScreen.VOICE_ENROLLMENT) },
             onBack = { onNavigate(HeadingScreen.SETTINGS) },
             onOpenVoiceOverlay = onOpenVoiceOverlay,
             extensions = extensions
+        )
+
+        HeadingScreen.VOICE_ENROLLMENT -> VoiceEnrollmentComposeScreen(
+            elevenLabsConfigured = elevenLabsConfigured,
+            elevenLabsMaskedKey = elevenLabsMaskedKey,
+            onEnrollElevenLabsClone = extensions.onEnrollElevenLabsClone,
+            onBack = { onNavigate(HeadingScreen.VOICE) },
+            onOpenVoiceOverlay = onOpenVoiceOverlay,
+            onOwnerProfileChanged = extensions.onOwnerProfileChanged
         )
 
         HeadingScreen.VOICE_ASSISTANT -> VoiceAssistantScreen(
@@ -287,7 +297,8 @@ internal fun HeadingSecondaryRouter(
             onMeasurePing = onMeasurePing,
             onOpenDiagnostics = { onNavigate(HeadingScreen.DIAGNOSTICS) },
             onBack = { onNavigate(HeadingScreen.HUB) },
-            onOpenVoiceOverlay = onOpenVoiceOverlay
+            onOpenVoiceOverlay = onOpenVoiceOverlay,
+            extensions = extensions
         )
 
         HeadingScreen.PERMISSIONS -> PermissionsPrivacyScreen(
@@ -300,7 +311,8 @@ internal fun HeadingSecondaryRouter(
             onToggleOfflineOnly = { offline -> onChangeNetworkMode(if (offline) NetworkMode.OFFLINE_ONLY else NetworkMode.ONLINE_ALLOWED) },
             onOpenScreenAwareness = { onNavigate(HeadingScreen.SCREEN_AWARENESS) },
             onBack = { onNavigate(HeadingScreen.SETTINGS) },
-            onOpenVoiceOverlay = onOpenVoiceOverlay
+            onOpenVoiceOverlay = onOpenVoiceOverlay,
+            extensions = extensions
         )
 
         HeadingScreen.SCREEN_AWARENESS -> ScreenAwarenessScreen(
@@ -364,7 +376,8 @@ internal fun HeadingSecondaryRouter(
             onRefreshProcesses = onRefreshUbuntuProcesses,
             onSignalProcess = onSignalUbuntuProcess,
             onBack = { onNavigate(HeadingScreen.HUB) },
-            onOpenVoiceOverlay = onOpenVoiceOverlay
+            onOpenVoiceOverlay = onOpenVoiceOverlay,
+            extensions = extensions
         )
 
         HeadingScreen.TOOLS -> ToolsScreen(
@@ -404,7 +417,7 @@ internal fun HeadingSecondaryRouter(
             lastVoiceNotice = lastVoiceNotice,
             onSelectVoiceProfile = onSelectVoiceProfile,
             onDeleteVoiceProfile = onDeleteVoiceProfile,
-            onOpenVoiceEnrollment = onOpenVoiceEnrollment,
+            onOpenVoiceEnrollment = { onNavigate(HeadingScreen.VOICE_ENROLLMENT) },
             onOpenProvidersOrVoiceSettings = { onNavigate(HeadingScreen.VOICE) },
             onBack = { onNavigate(HeadingScreen.VOICE) },
             onOpenVoiceOverlay = onOpenVoiceOverlay
@@ -413,8 +426,12 @@ internal fun HeadingSecondaryRouter(
         HeadingScreen.APPEARANCE -> AppearanceSettingsScreen(
             currentUiStyle = uiStyle,
             reducedMotion = reducedMotion,
+            motionIntensity = extensions.motionIntensity,
+            useLegacyWebViewHud = extensions.useLegacyWebViewHud,
             onChangeUiStyle = onChangeUiStyle,
             onToggleReducedMotion = onToggleReducedMotion,
+            onChangeMotionIntensity = extensions.onChangeMotionIntensity,
+            onToggleLegacyWebViewHud = extensions.onToggleLegacyWebViewHud,
             onOpenStyleSelector = onOpenStyleSelector,
             onBack = { onNavigate(HeadingScreen.SETTINGS) },
             onOpenVoiceAssistant = { onNavigate(HeadingScreen.VOICE_ASSISTANT) }
@@ -443,6 +460,86 @@ internal fun HeadingSecondaryRouter(
             onOpenVoiceOverlay = onOpenVoiceOverlay
         )
 
-        else -> Unit
+        HeadingScreen.BROWSER -> BrowserScreen(
+            browserController = extensions.browserController ?: HeadingBrowserController(),
+            browserSession = browserSession,
+            networkMode = networkMode,
+            bookmarks = extensions.browserBookmarks,
+            history = extensions.browserHistory,
+            onRecordHistory = extensions.onRecordBrowserHistory,
+            onToggleBookmark = extensions.onToggleBrowserBookmark,
+            onDeleteBookmark = extensions.onDeleteBrowserBookmark,
+            onClearHistory = extensions.onClearBrowserHistory,
+            onSendToChat = { prompt ->
+                onChatDraftChange(prompt)
+                onNavigate(HeadingScreen.CHAT)
+            },
+            onSaveToMemory = onAddMemory,
+            onBack = { onNavigate(HeadingScreen.HUB) },
+            onOpenVoiceOverlay = onOpenVoiceOverlay
+        )
+
+        HeadingScreen.IMAGE_STUDIO -> ImageStudioScreen(
+            initialPrompt = extensions.initialImagePrompt,
+            hasCredentials = extensions.cfHasCredentials,
+            maskedAccountId = extensions.cfMaskedAccountId,
+            maskedToken = extensions.cfMaskedToken,
+            neuronsUsedToday = extensions.cfNeuronsUsedToday,
+            onSaveCredentials = extensions.onSaveCloudflareCredentials,
+            onClearCredentials = extensions.onClearCloudflareCredentials,
+            onGenerateImage = extensions.onGenerateCloudflareImage,
+            onSaveToGallery = extensions.onSaveGeneratedImageToGallery,
+            onShareGeneratedImage = extensions.onShareGeneratedImage,
+            onBack = { onNavigate(HeadingScreen.HUB) },
+            onOpenVoiceOverlay = onOpenVoiceOverlay
+        )
+
+        HeadingScreen.TERMUX_BRIDGE -> TermuxBridgeScreen(
+            status = extensions.termuxStatus,
+            onToggleEnabled = extensions.onToggleTermuxEnabled,
+            onConfigure = extensions.onConfigureTermux,
+            onProbeHealth = extensions.onProbeTermuxHealth,
+            onExecuteAllowlisted = extensions.onExecuteTermuxCommand,
+            onBack = { onNavigate(HeadingScreen.HUB) },
+            onOpenVoiceOverlay = onOpenVoiceOverlay
+        )
+
+        else -> HeadingWorkspaceRouter(
+            currentScreen = currentScreen,
+            onNavigate = onNavigate,
+            onOpenVoiceOverlay = onOpenVoiceOverlay,
+            onOpenStyleSelector = onOpenStyleSelector,
+            isScreenSharing = isScreenSharing,
+            reducedMotion = reducedMotion,
+            networkMode = networkMode,
+            uiStyle = uiStyle,
+            onChangeUiStyle = onChangeUiStyle,
+            providers = providers,
+            hasKeyProvider = hasKeyProvider,
+            mcpEnabled = mcpEnabled,
+            mcpPairedClients = mcpPairedClients,
+            onStopScreenSharing = onStopScreenSharing,
+            onExportMemoriesJson = onExportMemoriesJson,
+            onClearAllMemories = onClearAllMemories,
+            onToggleReducedMotion = onToggleReducedMotion,
+            onChangeNetworkMode = onChangeNetworkMode,
+            skills = skills,
+            lastSkillExecutionReport = lastSkillExecutionReport,
+            onRunSkill = onRunSkill,
+            ubuntuConnectionState = ubuntuConnectionState,
+            ubuntuPairedDevices = ubuntuPairedDevices,
+            ubuntuResources = ubuntuResources,
+            ubuntuAuditLog = ubuntuAuditLog,
+            ubuntuBusy = ubuntuBusy,
+            onPairUbuntuHost = onPairUbuntuHost,
+            onSelectUbuntuDevice = onSelectUbuntuDevice,
+            onRevokeUbuntuDevice = onRevokeUbuntuDevice,
+            onRefreshUbuntuConnection = onRefreshUbuntuConnection,
+            onRefreshUbuntuResources = onRefreshUbuntuResources,
+            onExecuteUbuntuCommand = onExecuteUbuntuCommand,
+            extensions = extensions,
+            snackbarHostState = snackbarHostState,
+            scope = scope
+        )
     }
 }

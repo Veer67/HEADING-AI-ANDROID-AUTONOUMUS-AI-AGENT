@@ -41,6 +41,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Web
+import heading.ai.ztra.data.preferences.MotionIntensity
 import heading.ai.ztra.ui.components.HeadingResponsiveBody
 import heading.ai.ztra.ui.theme.HeadingColors
 import heading.ai.ztra.ui.theme.HeadingUiStyle
@@ -49,8 +52,12 @@ import heading.ai.ztra.ui.theme.HeadingUiStyle
 fun AppearanceSettingsScreen(
     currentUiStyle: HeadingUiStyle,
     reducedMotion: Boolean,
+    motionIntensity: MotionIntensity = MotionIntensity.BALANCED,
+    useLegacyWebViewHud: Boolean = false,
     onChangeUiStyle: (HeadingUiStyle) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
+    onChangeMotionIntensity: (MotionIntensity) -> Unit = {},
+    onToggleLegacyWebViewHud: (Boolean) -> Unit = {},
     onOpenStyleSelector: () -> Unit,
     onBack: () -> Unit,
     onOpenVoiceAssistant: () -> Unit
@@ -88,6 +95,40 @@ fun AppearanceSettingsScreen(
                     }
                 }
             }
+            HudCard(borderColor = HeadingColors.BorderCyan) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Speed, null, tint = HeadingColors.CyanGlow, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Motion Intensity", color = HeadingColors.CyanBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MotionIntensity.entries.forEach { level ->
+                        val active = !reducedMotion && motionIntensity == level || (reducedMotion && level == MotionIntensity.LOW)
+                        OutlinedButton(
+                            onClick = { onChangeMotionIntensity(level) },
+                            border = BorderStroke(1.2.dp, if (active) HeadingColors.CyanGlow else HeadingColors.BorderCyan),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("appearance_motion_${level.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = level.label,
+                                color = if (active) HeadingColors.CyanBright else HeadingColors.TextMuted,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = (if (reducedMotion) MotionIntensity.LOW else motionIntensity).summary,
+                    color = HeadingColors.TextMuted,
+                    fontSize = 11.sp
+                )
+            }
             HudCard {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -99,6 +140,24 @@ fun AppearanceSettingsScreen(
                         onCheckedChange = onToggleReducedMotion,
                         colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
                         modifier = Modifier.testTag("appearance_reduced_motion_switch")
+                    )
+                }
+            }
+            HudCard {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Icon(Icons.Default.Web, null, tint = HeadingColors.CyanBright, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("Legacy WebView HUD Fallback", color = HeadingColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Optional classic HTML/JS HUD instead of primary Compose HUD", color = HeadingColors.TextMuted, fontSize = 11.sp)
+                        }
+                    }
+                    Switch(
+                        checked = useLegacyWebViewHud,
+                        onCheckedChange = onToggleLegacyWebViewHud,
+                        colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
+                        modifier = Modifier.testTag("appearance_legacy_webview_switch")
                     )
                 }
             }

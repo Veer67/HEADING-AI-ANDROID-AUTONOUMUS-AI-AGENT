@@ -43,6 +43,7 @@ deploymentTargetDropDown.xml
 
 # Log and test dump files
 *.log
+*-debug.log
 *.txt
 dump*.xml
 

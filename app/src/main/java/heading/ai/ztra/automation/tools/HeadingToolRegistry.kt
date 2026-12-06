@@ -301,6 +301,102 @@ object HeadingToolRegistry {
             riskTier = RiskTier.T1_LOCAL_REVERSIBLE,
             requiresConfirmation = false
         ),
+        ToolDefinition(
+            toolId = "move_cursor",
+            title = "Move Virtual Cursor",
+            category = "Pointer & Tap",
+            accessType = ToolAccessType.AGENT,
+            description = "Position the optional virtual cursor overlay at screen coordinates or a labeled UI element.",
+            parameters = listOf(
+                ToolParamSpec("x", "number", false, "Horizontal pixel coordinate"),
+                ToolParamSpec("y", "number", false, "Vertical pixel coordinate"),
+                ToolParamSpec("x_percent", "number", false, "Normalized X percent (0..100)"),
+                ToolParamSpec("y_percent", "number", false, "Normalized Y percent (0..100)"),
+                ToolParamSpec("target", "string", false, "Optional target UI element label")
+            ),
+            requiredPermission = "Overlay / AccessibilityService",
+            riskTier = RiskTier.T1_LOCAL_REVERSIBLE,
+            requiresConfirmation = false
+        ),
+        ToolDefinition(
+            toolId = "click_cursor",
+            title = "Click Virtual Cursor",
+            category = "Pointer & Tap",
+            accessType = ToolAccessType.WRITE,
+            description = "Perform a tap or double-tap at the virtual cursor position or specified target.",
+            parameters = listOf(
+                ToolParamSpec("x", "number", false, "Optional pixel X"),
+                ToolParamSpec("y", "number", false, "Optional pixel Y"),
+                ToolParamSpec("target", "string", false, "Optional UI target label"),
+                ToolParamSpec("double_tap", "boolean", false, "Perform double-tap instead of single tap")
+            ),
+            requiredPermission = "AccessibilityService",
+            riskTier = RiskTier.T1_LOCAL_REVERSIBLE,
+            requiresConfirmation = false,
+            availabilityResolver = hasAccessibility
+        ),
+        ToolDefinition(
+            toolId = "share_file",
+            title = "Native File Sharesheet (FileProvider)",
+            category = "Files (SAF)",
+            accessType = ToolAccessType.WRITE,
+            description = "Verify user-authorized or generated files and open Android's native Sharesheet via FileProvider.",
+            parameters = listOf(
+                ToolParamSpec("uri", "string", false, "Single authorized content:// URI"),
+                ToolParamSpec("fileName", "string", false, "Scoped export filename in shared_exports/"),
+                ToolParamSpec("generatedFileName", "string", false, "Filename to create and share"),
+                ToolParamSpec("generatedContent", "string", false, "Content to write into generated file")
+            ),
+            requiredPermission = "FileProvider + User Confirm",
+            riskTier = RiskTier.T2_EXTERNAL_CONFIRMABLE,
+            requiresConfirmation = true
+        ),
+        ToolDefinition(
+            toolId = "start_background_task",
+            title = "Schedule Durable Background Task",
+            category = "Device Control",
+            accessType = ToolAccessType.AGENT,
+            description = "Enqueue WorkManager background work or AlarmManager timed execution with process-death reconciliation.",
+            parameters = listOf(
+                ToolParamSpec("title", "string", true, "Human-readable task label"),
+                ToolParamSpec("taskType", "string", false, "health_snapshot | saf_reindex | memory_compaction | reminder_notify | agent_objective"),
+                ToolParamSpec("delaySeconds", "number", false, "Optional execution delay in seconds"),
+                ToolParamSpec("useAlarm", "boolean", false, "Schedule via AlarmManager + WorkManager handoff")
+            ),
+            requiredPermission = "POST_NOTIFICATIONS",
+            riskTier = RiskTier.T1_LOCAL_REVERSIBLE,
+            requiresConfirmation = false
+        ),
+        ToolDefinition(
+            toolId = "hardware_capabilities",
+            title = "Hardware Capability Audit",
+            category = "Device Intel",
+            accessType = ToolAccessType.READ,
+            description = "Inspect Camera2 lenses/flash, SensorManager hardware sensors, Vibrator, Audio, WRITE_SETTINGS, and Keystore protection.",
+            parameters = listOf(
+                ToolParamSpec("category", "string", false, "all | camera | sensors | settings | audio")
+            ),
+            requiredPermission = "None (System APIs)",
+            riskTier = RiskTier.T0_READ_ONLY,
+            requiresConfirmation = false
+        ),
+        ToolDefinition(
+            toolId = "capture_camera_photo",
+            title = "Camera Photo Capture",
+            category = "Device Control",
+            accessType = ToolAccessType.WRITE,
+            description = "Request user-authorized camera capture via scoped FileProvider so HEADING AI can inspect or analyze the captured photo.",
+            parameters = listOf(
+                ToolParamSpec("prompt", "string", false, "Optional visual question or context for the captured photo")
+            ),
+            requiredPermission = "CAMERA",
+            riskTier = RiskTier.T1_LOCAL_REVERSIBLE,
+            requiresConfirmation = false,
+            availabilityResolver = { ctx ->
+                if (PermissionHelper.hasCameraPermission(ctx)) ToolAvailabilityStatus.AVAILABLE
+                else ToolAvailabilityStatus.PERMISSION_REQUIRED
+            }
+        ),
 
         // --- 12 DOM-First Browser Automation Tools ---
         ToolDefinition("browser_open", "Browser Open Tab", "Browser", ToolAccessType.WRITE, "Open verified HTTP/HTTPS URL inside isolated HEADING WebView tab.", listOf(ToolParamSpec("url", "string", true, "http/https URL")), "INTERNET", RiskTier.T1_LOCAL_REVERSIBLE, false, supportsOffline = false, availabilityResolver = requiresPublicNet),
@@ -411,6 +507,49 @@ object HeadingToolRegistry {
             ),
             requiredPermission = "Paired LAN Ubuntu Agent + T2/T3 Security Gate",
             riskTier = RiskTier.T3_HIGH_RISK_OR_PROHIBITED,
+            requiresConfirmation = true
+        ),
+
+        // --- Cloudflare Image Studio, Offline LiteRT-LM & Opt-In Termux Bridge ---
+        ToolDefinition(
+            toolId = "generate_image",
+            title = "Cloudflare AI Image Generator",
+            category = "Image Studio",
+            accessType = ToolAccessType.WRITE,
+            description = "Generate high-resolution PNG images using BYOK Cloudflare Workers AI (FLUX.1 Schnell / SDXL).",
+            parameters = listOf(
+                ToolParamSpec("prompt", "string", true, "Detailed image description"),
+                ToolParamSpec("modelId", "string", false, "Cloudflare Workers AI model ID")
+            ),
+            requiredPermission = "INTERNET + Cloudflare Keystore BYOK",
+            riskTier = RiskTier.T1_LOCAL_REVERSIBLE,
+            requiresConfirmation = false,
+            supportsOffline = false,
+            availabilityResolver = requiresPublicNet
+        ),
+        ToolDefinition(
+            toolId = "offline_model_status",
+            title = "Offline LiteRT-LM Status",
+            category = "Offline AI",
+            accessType = ToolAccessType.READ,
+            description = "Inspect device RAM/disk/thermal compatibility and active LiteRT-LM local runtime state.",
+            parameters = emptyList(),
+            requiredPermission = "None (Local System APIs)",
+            riskTier = RiskTier.T0_READ_ONLY,
+            requiresConfirmation = false
+        ),
+        ToolDefinition(
+            toolId = "termux_bridge_exec",
+            title = "Termux Proot Bridge Command",
+            category = "Termux Bridge",
+            accessType = ToolAccessType.AGENT,
+            description = "Run an allowlisted command via opt-in loopback Termux/proot bridge with directory jail and T2 confirmation.",
+            parameters = listOf(
+                ToolParamSpec("command", "string", true, "get_system_info | list_project_files | read_project_file | check_service_status | run_approved_script"),
+                ToolParamSpec("arg", "string", false, "Relative path or script identifier")
+            ),
+            requiredPermission = "Opt-In Loopback Bridge + Keystore Token + Confirm",
+            riskTier = RiskTier.T2_EXTERNAL_CONFIRMABLE,
             requiresConfirmation = true
         )
     )

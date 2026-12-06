@@ -172,6 +172,45 @@ class UbuntuAgentManager(
         return res
     }
 
+    fun registerClaimedDesktopDevice(
+        deviceId: String,
+        name: String,
+        baseUrl: String,
+        os: String,
+        sessionType: String,
+        desktopToken: String,
+        capabilities: List<String> = emptyList()
+    ): Result<PairedDesktopDevice> {
+        val res = companionClient.registerClaimedDesktop(
+            deviceId = deviceId,
+            name = name,
+            baseUrl = baseUrl,
+            os = os,
+            sessionType = sessionType,
+            desktopToken = desktopToken,
+            capabilities = capabilities
+        )
+        res.onSuccess { device ->
+            selectedDeviceId = device.deviceId
+            syncDevicesFromStorage()
+            _lastNotice.value = "Paired ${device.name} (${device.os}) via phone PIN"
+            scope.launch(Dispatchers.IO) {
+                recordAudit(
+                    toolId = "desktop_mobile_pin_claim",
+                    target = "${device.name} (${device.baseUrl})",
+                    riskTier = "T2",
+                    isPrivileged = false,
+                    outcome = "EXECUTED",
+                    detail = "Desktop claimed phone PIN (${device.os} • ${device.sessionType})"
+                )
+                refreshConnectionNow()
+                refreshResources()
+                browseDirectory("")
+            }
+        }
+        return res
+    }
+
     suspend fun revokeDevice(deviceId: String) {
         val dev = _pairedDevices.value.firstOrNull { it.deviceId == deviceId }
         companionClient.revokePairedDevice(deviceId)

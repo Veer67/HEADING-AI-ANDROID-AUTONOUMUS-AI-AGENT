@@ -14,7 +14,8 @@ data class PdfInspectResult(
     val pageCount: Int,
     val firstPageDimension: String,
     val isPdf: Boolean,
-    val previewSummary: String
+    val previewSummary: String,
+    val extractedTextPreview: String = ""
 )
 
 object PdfInspector {
@@ -56,6 +57,7 @@ object PdfInspector {
                             "0 pages"
                         }
                         val kb = (sizeBytes / 1024L).coerceAtLeast(1L)
+                        val summary = "PDF validated via Android PdfRenderer • $pages page(s) • $dim • ${kb} KB"
                         return PdfInspectResult(
                             uriString = uri.toString(),
                             displayName = displayName,
@@ -63,11 +65,13 @@ object PdfInspector {
                             pageCount = pages,
                             firstPageDimension = dim,
                             isPdf = true,
-                            previewSummary = "PDF validated via Android PdfRenderer • $pages page(s) • $dim • ${kb} KB"
+                            previewSummary = summary,
+                            extractedTextPreview = summary
                         )
                     }
                 }
             } catch (e: Exception) {
+                val summary = "PDF attached ($displayName). PdfRenderer preview unavailable: ${e.message ?: "protected or unsupported"}"
                 return PdfInspectResult(
                     uriString = uri.toString(),
                     displayName = displayName,
@@ -75,18 +79,20 @@ object PdfInspector {
                     pageCount = 0,
                     firstPageDimension = "Unavailable",
                     isPdf = true,
-                    previewSummary = "PDF attached ($displayName). PdfRenderer preview unavailable: ${e.message ?: "protected or unsupported"}"
+                    previewSummary = summary,
+                    extractedTextPreview = summary
                 )
             }
         }
 
-        val textSnippet = try {
+        val fullExcerpt = try {
             context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                reader.readText().take(280).trim()
+                reader.readText().take(6000).trim()
             }.orEmpty()
         } catch (_: Exception) {
             ""
         }
+        val textSnippet = fullExcerpt.take(280)
         val kb = (sizeBytes / 1024L).coerceAtLeast(if (sizeBytes > 0L) 1L else 0L)
         return PdfInspectResult(
             uriString = uri.toString(),
@@ -95,7 +101,8 @@ object PdfInspector {
             pageCount = if (textSnippet.isNotBlank()) 1 else 0,
             firstPageDimension = mimeType.ifBlank { "Document" },
             isPdf = false,
-            previewSummary = if (textSnippet.isNotBlank()) textSnippet else "Document ready ($mimeType, $kb KB)"
+            previewSummary = if (textSnippet.isNotBlank()) textSnippet else "Document ready ($mimeType, $kb KB)",
+            extractedTextPreview = fullExcerpt.ifBlank { "Document attached: $displayName ($mimeType, $kb KB)" }
         )
     }
 }

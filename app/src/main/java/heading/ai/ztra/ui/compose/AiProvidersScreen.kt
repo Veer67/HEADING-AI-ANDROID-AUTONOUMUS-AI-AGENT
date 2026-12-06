@@ -102,9 +102,9 @@ fun ProvidersRouterScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 20.dp)
     ) {
         HeadingTopBar(
-            title = "Online AI",
+            title = "AI Providers",
             showBack = true,
-            showOrbBadge = false,
+            showOrbBadge = true,
             onLeadingClick = onBack,
             onOrbClick = onOpenVoiceOverlay,
             trailingContent = {
@@ -115,49 +115,37 @@ fun ProvidersRouterScreen(
         )
 
         HeadingResponsiveBody(verticalSpacing = 8.dp, overrideMaxWidth = 800.dp) {
-            if (selectedProvider != null) {
-                val selHealth = healthStates[selectedProvider.providerId]
-                val selConfigured = hasKeyProvider(selectedProvider.providerId)
-                val (heroStatus, heroColor) = when {
-                    selHealth?.reachable == true -> "Connected" to HeadingColors.NeonGreen
-                    selHealth != null && !selHealth.reachable -> "Error" to HeadingColors.NeonRed
-                    selConfigured -> "Configured" to HeadingColors.CyanBright
-                    else -> "Available" to HeadingColors.TelemetryGold
-                }
-                val firstModel = selectedProvider.getModels().firstOrNull()
-                HudCard(borderColor = HeadingColors.BorderCyanBright, chamferDp = 16, modifier = Modifier.testTag("provider_detail_hero_card")) {
-                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        HeadingStatusPill(text = heroStatus, accent = heroColor)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ProviderBrandBadge(providerId = selectedProvider.providerId, size = 48.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(selectedProvider.displayName, color = HeadingColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            HudCard(
+                borderColor = if (extensions.paidApiWarningEnabled) HeadingColors.BorderCyanBright else HeadingColors.BorderCyan,
+                chamferDp = 12,
+                modifier = Modifier.testTag("providers_cost_guardrail_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Active Model: ${if (selectedProvider.providerId == activeProviderId) activeModelId else firstModel?.displayName ?: "Default"}",
-                            color = HeadingColors.TextMuted, fontSize = 12.sp
+                            text = "Routing: ${extensions.routingPriorityMode} • ${if (extensions.freeTierPreferred) "Free-Tier Preferred" else "All Tiers Allowed"}",
+                            color = HeadingColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            ProviderCapRow("Streaming & Cloud Responses", true)
-                            ProviderCapRow("Multimodal Vision Support", firstModel?.capabilities?.supportsVision == true)
-                            ProviderCapRow("Tool & Agent Calling", firstModel?.capabilities?.supportsTools == true)
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HeadingPrimaryButton(
-                            text = "Switch Provider",
-                            testTag = "manage_providers_cta",
-                            onClick = {
-                                expandedProviderId = selectedProviderId
-                                scope.launch { scroll.animateScrollTo(scroll.maxValue / 2) }
-                            }
+                        Text(
+                            text = if (extensions.paidApiWarningEnabled) "Paid API guardrail active — billed providers require confirmation." else "Paid API calls proceed silently when selected.",
+                            color = HeadingColors.TextMuted,
+                            fontSize = 11.sp
                         )
-                        TextButton(onClick = { showUsageDialog = true }, modifier = Modifier.testTag("provider_usage_info_btn")) {
-                            Text("Usage Info", color = HeadingColors.CyanBright, fontSize = 12.sp)
-                        }
                     }
+                    Switch(
+                        checked = extensions.freeTierPreferred,
+                        onCheckedChange = extensions.onToggleFreeTierPreferred,
+                        colors = SwitchDefaults.colors(checkedThumbColor = HeadingColors.CyanGlow),
+                        modifier = Modifier.testTag("providers_free_tier_switch")
+                    )
                 }
             }
-
             providers.forEach { provider ->
                 val isSelected = provider.providerId == selectedProviderId
                 val isExpanded = provider.providerId == expandedProviderId
@@ -225,6 +213,52 @@ fun ProvidersRouterScreen(
                 }
             }
 
+            HeadingPrimaryButton(
+                text = "Manage Providers >",
+                testTag = "manage_providers_cta",
+                onClick = {
+                    expandedProviderId = selectedProviderId
+                    scope.launch { scroll.animateScrollTo(scroll.maxValue) }
+                }
+            )
+
+            if (selectedProvider != null) {
+                val selHealth = healthStates[selectedProvider.providerId]
+                val selConfigured = hasKeyProvider(selectedProvider.providerId)
+                val (heroStatus, heroColor) = when {
+                    selHealth?.reachable == true -> "Connected" to HeadingColors.NeonGreen
+                    selHealth != null && !selHealth.reachable -> "Error" to HeadingColors.NeonRed
+                    selConfigured -> "Configured" to HeadingColors.CyanBright
+                    else -> "Available" to HeadingColors.TelemetryGold
+                }
+                val firstModel = selectedProvider.getModels().firstOrNull()
+                HudCard(borderColor = HeadingColors.BorderCyanBright, chamferDp = 16, modifier = Modifier.testTag("provider_detail_hero_card")) {
+                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        HeadingStatusPill(text = heroStatus, accent = heroColor)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ProviderBrandBadge(providerId = selectedProvider.providerId, size = 44.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(selectedProvider.displayName, color = HeadingColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Active Model: ${if (selectedProvider.providerId == activeProviderId) activeModelId else firstModel?.displayName ?: "Default"}",
+                            color = HeadingColors.TextMuted, fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            ProviderCapRow("Streaming & Cloud Responses", true)
+                            ProviderCapRow("Multimodal Vision Support", firstModel?.capabilities?.supportsVision == true)
+                            ProviderCapRow("Tool & Agent Calling", firstModel?.capabilities?.supportsTools == true)
+                        }
+                        TextButton(
+                            onClick = { showUsageDialog = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("provider_usage_info_btn")
+                        ) {
+                            Text("Usage Info", color = HeadingColors.CyanBright, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
             if (selectedProvider != null) {
                 HudCard(borderColor = HeadingColors.BorderCyanBright) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,9 +277,9 @@ fun ProvidersRouterScreen(
                             Row {
                                 IconButton(
                                     onClick = { clipboard.getText()?.text?.takeIf { it.isNotBlank() }?.let { keyDraft = it.trim() } },
-                                    modifier = Modifier.testTag("paste_provider_key_btn")
+                                    modifier = Modifier.size(48.dp).testTag("paste_provider_key_btn")
                                 ) { Icon(Icons.Default.ContentPaste, "Paste API Key", tint = HeadingColors.CyanBright) }
-                                IconButton(onClick = { keyVisible = !keyVisible }, modifier = Modifier.testTag("toggle_provider_key_vis_btn")) {
+                                IconButton(onClick = { keyVisible = !keyVisible }, modifier = Modifier.size(48.dp).testTag("toggle_provider_key_vis_btn")) {
                                     Icon(if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (keyVisible) "Hide key" else "Show key", tint = HeadingColors.CyanGlow)
                                 }
                             }
@@ -295,6 +329,12 @@ fun ProvidersRouterScreen(
                     )
                 }
             }
+
+            ProviderProxyAdapterCard(
+                proxyConfig = extensions.proxyConfig,
+                onSaveProxyConfig = extensions.onSaveProxyConfig,
+                onClearProxyConfig = extensions.onClearProxyConfig
+            )
         }
     }
 

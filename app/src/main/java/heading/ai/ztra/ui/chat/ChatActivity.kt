@@ -1,6 +1,8 @@
 package heading.ai.ztra.ui.chat
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -27,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import heading.ai.ztra.HeadingApp
+import heading.ai.ztra.automation.tools.HeadingToolRegistry
 import heading.ai.ztra.background.HeadingConversationService
 import heading.ai.ztra.data.model.ChatTurn
 import heading.ai.ztra.data.model.ConversationState
@@ -40,6 +43,9 @@ import heading.ai.ztra.ui.agent.InAppTaskHudBanner
 import heading.ai.ztra.ui.hub.HeadingHubActivity
 import heading.ai.ztra.ui.settings.SettingsActivity
 import heading.ai.ztra.ui.webview.HeadingWebViewHelper
+import heading.ai.ztra.util.CameraCaptureBus
+import heading.ai.ztra.util.CameraCaptureHelper
+import heading.ai.ztra.util.PdfInspector
 import heading.ai.ztra.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,6 +66,9 @@ class ChatActivity : AppCompatActivity() {
 
     private var pendingAttachmentContext: String = ""
     private var pendingAttachmentName: String = ""
+    private var pendingImageBase64: String? = null
+    private var pendingImageMimeType: String? = null
+    private var pendingCameraUri: Uri? = null
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var isDictating = false
@@ -74,14 +83,58 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    private val requestCameraLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCaptureInternal()
+        } else {
+            Toast.makeText(this, "Camera permission is required to capture photos.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val cameraCaptureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved: Boolean ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (saved && uri != null) {
+            lifecycleScope.launch {
+                val encoded = withContext(Dispatchers.IO) {
+                    CameraCaptureHelper.encodeImageUriForVision(this@ChatActivity, uri, "Camera Snapshot")
+                }
+                if (encoded != null) {
+                    pendingAttachmentName = "Camera Photo (${encoded.width}×${encoded.height})"
+                    pendingImageBase64 = encoded.base64Data
+                    pendingImageMimeType = encoded.mimeType
+                    pendingAttachmentContext = "[Camera Photo Captured: ${encoded.displayName}]"
+                    eval("window.setAttachmentBadge && window.setAttachmentBadge(${JSONObject.quote(pendingAttachmentName)})")
+                }
+            }
+        }
+    }
+
     private val photoPickerLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             val desc = safManager.describePickedUri(uri)
             pendingAttachmentName = desc
-            pendingAttachmentContext = "[Attached Visual Media: $desc]"
-            eval("window.setAttachmentBadge && window.setAttachmentBadge(${JSONObject.quote(desc)})")
+            lifecycleScope.launch {
+                val encoded = withContext(Dispatchers.IO) {
+                    CameraCaptureHelper.encodeImageUriForVision(this@ChatActivity, uri, desc)
+                }
+                if (encoded != null) {
+                    pendingImageBase64 = encoded.base64Data
+                    pendingImageMimeType = encoded.mimeType
+                    pendingAttachmentContext = "[Attached Photo: ${encoded.displayName}, ${encoded.width}×${encoded.height}]"
+                } else {
+                    pendingImageBase64 = null
+                    pendingImageMimeType = null
+                    pendingAttachmentContext = "[Attached Visual Media: $desc]"
+                }
+                eval("window.setAttachmentBadge && window.setAttachmentBadge(${JSONObject.quote(desc)})")
+            }
         }
     }
 
@@ -89,18 +142,35 @@ class ChatActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            val desc = safManager.describePickedUri(uri)
-            val textPreview = if (desc.contains("text", ignoreCase = true) || desc.contains("json", ignoreCase = true) || desc.contains(".md", ignoreCase = true)) {
-                safManager.readDocumentText(uri, 2400).getOrNull().orEmpty()
-            } else ""
-            pendingAttachmentName = desc
+            val inspected = PdfInspector.inspect(this, uri)
+            pendingImageBase64 = null
+            pendingImageMimeType = null
+            pendingAttachmentName = inspected.displayName
             pendingAttachmentContext = buildString {
-                append("[Attached Document: ").append(desc).append("]")
-                if (textPreview.isNotBlank()) {
-                    append("\nExcerpt:\n").append(textPreview.take(1500))
+                append("[Uploaded File: ").append(inspected.displayName).append("]")
+                if (inspected.extractedTextPreview.isNotBlank()) {
+                    append("\nContent Summary / Excerpt:\n").append(inspected.extractedTextPreview)
                 }
             }
-            eval("window.setAttachmentBadge && window.setAttachmentBadge(${JSONObject.quote(desc)})")
+            eval("window.setAttachmentBadge && window.setAttachmentBadge(${JSONObject.quote(inspected.displayName)})")
+        }
+    }
+
+    private fun launchCameraCapture() {
+        if (!PermissionHelper.hasCameraPermission(this)) {
+            requestCameraLauncher.launch(Manifest.permission.CAMERA)
+        } else {
+            launchCameraCaptureInternal()
+        }
+    }
+
+    private fun launchCameraCaptureInternal() {
+        try {
+            val (uri, _) = CameraCaptureHelper.createCaptureUri(this)
+            pendingCameraUri = uri
+            cameraCaptureLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Unable to open camera: ${e.message ?: "error"}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -123,7 +193,11 @@ class ChatActivity : AppCompatActivity() {
             onPause = { app.agentOrchestrator.pause() },
             onResume = { app.agentOrchestrator.resume() },
             onCancel = { app.agentOrchestrator.cancel() },
-            onDismiss = { app.agentOrchestrator.dismissTaskHud() }
+            onDismiss = { app.agentOrchestrator.dismissTaskHud() },
+            onPauseStore = { HeadingConversationService.pauseStoreTaskFromHud() },
+            onResumeStore = { HeadingConversationService.resumeStoreTaskFromHud() },
+            onCancelStore = { HeadingConversationService.cancelStoreTaskFromHud() },
+            onStopSession = { HeadingConversationService.stopSessionFromHud() }
         )
         val density = resources.displayMetrics.density
         val hudLp = FrameLayout.LayoutParams(
@@ -163,6 +237,7 @@ class ChatActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 pageLoaded = true
                 webView.evaluateJavascript("window.initChat && window.initChat(${initialDataJson()})", null)
+                pushSkillsToWeb()
             }
         }
 
@@ -185,11 +260,23 @@ class ChatActivity : AppCompatActivity() {
         super.onResume()
         ProviderRouter.instance.syncFromPreferences(prefs)
         if (::inAppTaskHudBanner.isInitialized) {
-            inAppTaskHudBanner.bind(app.agentOrchestrator.taskSnapshot.value)
+            bindBannerState()
         }
+        HeadingConversationService.refreshTaskOverlay()
         if (pageLoaded) {
             eval("window.initChat && window.initChat(${initialDataJson()})")
         }
+    }
+
+    private fun bindBannerState() {
+        inAppTaskHudBanner.bindState(
+            snapshot = app.agentOrchestrator.taskSnapshot.value,
+            storeState = app.taskExecutionStore.stateFlow.value,
+            isSessionOn = HeadingConversationService.isSessionOn.value,
+            isStandby = HeadingConversationService.isStandby.value,
+            conversationState = HeadingConversationService.conversationState.value,
+            audioLevel = HeadingConversationService.audioLevel.value
+        )
     }
 
     override fun onDestroy() {
@@ -197,6 +284,27 @@ class ChatActivity : AppCompatActivity() {
         speechRecognizer?.destroy()
         speechRecognizer = null
         super.onDestroy()
+    }
+
+    private fun sessionsJsonArray(): JSONArray {
+        val arr = JSONArray()
+        app.chatRepository.sessions.value.forEach { session ->
+            arr.put(JSONObject().apply {
+                put("id", session.id)
+                put("title", session.title)
+                put("updatedAt", session.updatedAt)
+                put("turnCount", session.turns.size)
+                put("isFavorite", session.isFavorite)
+            })
+        }
+        return arr
+    }
+
+    private fun pushSkillsToWeb() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val skillsArr = runCatching { app.skillManager.toSkillsJson() }.getOrElse { JSONArray() }
+            eval("window.syncChatSkills && window.syncChatSkills($skillsArr)")
+        }
     }
 
     private fun initialDataJson(): String {
@@ -208,8 +316,15 @@ class ChatActivity : AppCompatActivity() {
         } else {
             ProviderRouter.instance.activeModelId.value
         }
+        val desktopConn = app.ubuntuAgentManager.connectionState.value
+        val toolsArray = runCatching {
+            HeadingToolRegistry.toToolsJson(this).optJSONArray("tools") ?: JSONArray()
+        }.getOrElse { JSONArray() }
+
         return JSONObject().apply {
             put("history", turns)
+            put("sessions", sessionsJsonArray())
+            put("activeSessionId", app.chatRepository.activeSessionId.value)
             put("providerId", activeProvider)
             put("model", activeModel)
             put("liveModel", prefs.aiModel)
@@ -223,10 +338,16 @@ class ChatActivity : AppCompatActivity() {
             put("conversationState", HeadingConversationService.conversationState.value.name)
             put("micMuted", prefs.isMicMuted)
             put("attachmentLabel", pendingAttachmentName)
+            put("cursorEnabled", prefs.automationCursorEnabled)
+            put("accessibilityEnabled", PermissionHelper.isAccessibilityServiceEnabled(this@ChatActivity))
+            put("desktopStatus", desktopConn.status.label)
+            put("desktopDevice", desktopConn.activeDevice?.name ?: "")
+            put("tools", toolsArray)
         }.toString()
     }
 
     private fun turnJson(turn: ChatTurn): JSONObject = JSONObject().apply {
+        put("id", turn.id)
         put("userTranscript", turn.userTranscript)
         put("headingResponse", turn.headingResponse)
         put("formattedTime", turn.formattedTime)
@@ -265,11 +386,67 @@ class ChatActivity : AppCompatActivity() {
                 launch {
                     HeadingConversationService.conversationState.collect { state: ConversationState ->
                         eval("window.updateConversationState && window.updateConversationState(${JSONObject.quote(state.name)})")
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
                     }
                 }
                 launch {
-                    app.agentOrchestrator.taskSnapshot.collect { snap ->
-                        inAppTaskHudBanner.bind(snap)
+                    app.agentOrchestrator.taskSnapshot.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    app.taskExecutionStore.stateFlow.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.isSessionOn.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    HeadingConversationService.isStandby.collect {
+                        if (::inAppTaskHudBanner.isInitialized) bindBannerState()
+                    }
+                }
+                launch {
+                    CameraCaptureBus.requests.collect {
+                        launchCameraCapture()
+                    }
+                }
+                launch {
+                    app.memoryRepository.getAllMemoriesFlow().collect { mems ->
+                        eval("window.updateMemoryCount && window.updateMemoryCount(${mems.size})")
+                    }
+                }
+                launch {
+                    app.chatRepository.sessions.collect {
+                        val sJson = sessionsJsonArray()
+                        val activeId = JSONObject.quote(app.chatRepository.activeSessionId.value)
+                        eval("window.syncChatSessions && window.syncChatSessions($sJson, $activeId)")
+                    }
+                }
+                launch {
+                    app.chatRepository.activeSessionId.collect { activeId ->
+                        val sJson = sessionsJsonArray()
+                        eval("window.syncChatSessions && window.syncChatSessions($sJson, ${JSONObject.quote(activeId)})")
+                    }
+                }
+                launch {
+                    app.pointerOverlayController.state.collect { st ->
+                        eval("window.syncCursorState && window.syncCursorState(${prefs.automationCursorEnabled}, ${st.visible})")
+                    }
+                }
+                launch {
+                    app.ubuntuAgentManager.connectionState.collect { conn ->
+                        eval(
+                            "window.syncDesktopStatus && window.syncDesktopStatus(${JSONObject.quote(conn.status.label)}, ${JSONObject.quote(conn.activeDevice?.name ?: "")})"
+                        )
+                    }
+                }
+                launch {
+                    app.memoryDatabase.skillDao().getAllSkillsFlow().collect {
+                        pushSkillsToWeb()
                     }
                 }
             }
@@ -349,15 +526,24 @@ class ChatActivity : AppCompatActivity() {
 
     private fun dispatchUserTurn(rawPrompt: String, cloudApproved: Boolean = false) {
         val clean = rawPrompt.trim()
-        if (clean.isBlank()) return
+        val imgBase64 = pendingImageBase64
+        val imgMime = pendingImageMimeType
+        if (clean.isBlank() && imgBase64.isNullOrBlank()) return
 
         val finalPrompt = if (pendingAttachmentContext.isNotBlank()) {
-            "$pendingAttachmentContext\n\n$clean"
+            "$pendingAttachmentContext\n\n${clean.ifBlank { "Please analyze the attached file/photo." }}"
+        } else {
+            clean
+        }
+        val displayPrompt = if (pendingAttachmentName.isNotBlank()) {
+            "[Attachment: $pendingAttachmentName]\n$clean".trim()
         } else {
             clean
         }
         pendingAttachmentContext = ""
         pendingAttachmentName = ""
+        pendingImageBase64 = null
+        pendingImageMimeType = null
         eval("window.setAttachmentBadge && window.setAttachmentBadge('')")
 
         val mode = prefs.networkMode
@@ -365,8 +551,9 @@ class ChatActivity : AppCompatActivity() {
         val activeModel = ProviderRouter.instance.activeModelId.value
 
         if (mode == NetworkMode.OFFLINE_ONLY || mode == NetworkMode.LAN_ONLY) {
+            app.memoryManager.learnPreferencesFromConversation(clean)
             app.chatRepository.addTurn(
-                finalPrompt,
+                displayPrompt,
                 "${mode.label} is active. Switch Cloud Consent Mode to Online Allowed or Ask Before Cloud in Settings -> Advanced Settings to chat with your configured online AI provider."
             )
             eval("window.setSendingState && window.setSendingState(false)")
@@ -385,7 +572,7 @@ class ChatActivity : AppCompatActivity() {
             return
         }
 
-        if (activeProvider == "gemini" && HeadingConversationService.isSessionOn.value) {
+        if (activeProvider == "gemini" && HeadingConversationService.isSessionOn.value && imgBase64.isNullOrBlank()) {
             val sent = HeadingConversationService.sendTextMessage(finalPrompt)
             eval("window.setSendingState && window.setSendingState(false)")
             if (sent) return
@@ -393,8 +580,9 @@ class ChatActivity : AppCompatActivity() {
 
         val apiKey = prefs.getProviderApiKey(activeProvider)
         if (apiKey.isBlank()) {
+            app.memoryManager.learnPreferencesFromConversation(clean)
             app.chatRepository.addTurn(
-                finalPrompt,
+                displayPrompt,
                 "No API key configured for '$activeProvider'. Open Settings to add your encrypted API key for Gemini or another online AI provider."
             )
             eval("window.setSendingState && window.setSendingState(false)")
@@ -418,7 +606,7 @@ class ChatActivity : AppCompatActivity() {
                     "system",
                     "You are HEADING AI, an Android assistant built for ${prefs.userName.ifBlank { "Veer" }}.\n$memoryContext"
                 )
-            ) + recent + ProviderMessage("user", finalPrompt)
+            ) + recent + ProviderMessage("user", finalPrompt, imageBase64 = imgBase64, imageMimeType = imgMime)
 
             val result = withContext(Dispatchers.IO) {
                 ProviderRouter.instance.sendMessage(
@@ -438,8 +626,8 @@ class ChatActivity : AppCompatActivity() {
                     else -> "[$activeProvider/$activeModel Error] ${err.message ?: "Request failed"}"
                 }
             }
-            app.chatRepository.addTurn(finalPrompt, reply)
-            app.memoryManager.learnPreferencesFromConversation(finalPrompt)
+            app.chatRepository.addTurn(displayPrompt, reply)
+            app.memoryManager.learnPreferencesFromConversation(clean)
             eval("window.setSendingState && window.setSendingState(false)")
         }
     }
@@ -494,14 +682,159 @@ class ChatActivity : AppCompatActivity() {
                 documentPickerLauncher.launch(arrayOf("application/pdf", "text/*", "*/*"))
             }
         }
+        @JavascriptInterface fun captureCameraPhoto() {
+            runOnUiThread { launchCameraCapture() }
+        }
         @JavascriptInterface fun clearAttachment() {
             pendingAttachmentContext = ""
             pendingAttachmentName = ""
+            pendingImageBase64 = null
+            pendingImageMimeType = null
             runOnUiThread { eval("window.setAttachmentBadge && window.setAttachmentBadge('')") }
+        }
+        @JavascriptInterface fun copyText(text: String) {
+            runOnUiThread {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("HEADING AI Output", text))
+                Toast.makeText(this@ChatActivity, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+            }
+        }
+        @JavascriptInterface fun copyFullChat(): Boolean {
+            val turns = app.chatRepository.turns.value
+            if (turns.isEmpty()) return false
+            val formatted = buildString {
+                appendLine("HEADING AI Conversation")
+                turns.forEach { t ->
+                    if (t.userTranscript.isNotBlank()) appendLine("You: ${t.userTranscript}")
+                    if (t.headingResponse.isNotBlank()) appendLine("HEADING AI: ${t.headingResponse}")
+                    appendLine()
+                }
+            }.trim()
+            runOnUiThread {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("HEADING AI Conversation", formatted))
+                Toast.makeText(this@ChatActivity, "Full chat copied", Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
+        @JavascriptInterface fun saveToMemory(fact: String) {
+            val clean = fact.trim()
+            if (clean.isBlank()) return
+            lifecycleScope.launch(Dispatchers.IO) {
+                val msg = app.memoryManager.rememberFact(clean)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@ChatActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         @JavascriptInterface fun showHistory() {
             runOnUiThread {
                 ChatHistoryBottomSheet.newInstance().show(supportFragmentManager, ChatHistoryBottomSheet.TAG)
+            }
+        }
+        @JavascriptInterface fun newConversation() {
+            runOnUiThread {
+                app.chatRepository.startNewConversation()
+                Toast.makeText(this@ChatActivity, "Started new conversation", Toast.LENGTH_SHORT).show()
+            }
+        }
+        @JavascriptInterface fun switchSession(sessionId: String) {
+            runOnUiThread {
+                app.chatRepository.switchSession(sessionId)
+            }
+        }
+        @JavascriptInterface fun deleteSession(sessionId: String) {
+            runOnUiThread {
+                app.chatRepository.deleteSession(sessionId)
+                Toast.makeText(this@ChatActivity, "Conversation deleted", Toast.LENGTH_SHORT).show()
+            }
+        }
+        @JavascriptInterface fun toggleFavoriteSession(sessionId: String) {
+            runOnUiThread {
+                app.chatRepository.toggleFavoriteSession(sessionId)
+            }
+        }
+        @JavascriptInterface fun clearCurrentSession() {
+            runOnUiThread {
+                app.chatRepository.clearHistory()
+                Toast.makeText(this@ChatActivity, "Cleared current conversation", Toast.LENGTH_SHORT).show()
+            }
+        }
+        @JavascriptInterface fun toggleCursorOverlay(): Boolean {
+            val next = !prefs.automationCursorEnabled
+            prefs.automationCursorEnabled = next
+            app.pointerOverlayController.setCursorEnabled(next)
+            runOnUiThread {
+                eval("window.syncCursorState && window.syncCursorState($next, ${app.pointerOverlayController.state.value.visible})")
+                Toast.makeText(
+                    this@ChatActivity,
+                    if (next) "Virtual cursor enabled" else "Virtual cursor disabled",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return next
+        }
+        @JavascriptInterface fun openDesktopPairing() {
+            openHub("desktop")
+        }
+        @JavascriptInterface fun runToolInChat(toolId: String, argsJson: String?) {
+            if (toolId == "capture_camera_photo") {
+                runOnUiThread { launchCameraCapture() }
+                return
+            }
+            val parsedArgs = try {
+                if (argsJson.isNullOrBlank()) JSONObject() else JSONObject(argsJson)
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    app.toolExecutor.execute(
+                        toolId = toolId,
+                        args = parsedArgs,
+                        taskId = "chat-tool-${System.currentTimeMillis()}",
+                        allowInteractiveConfirmation = true
+                    )
+                }
+                val formatted = buildString {
+                    append(if (result.success) "Verified Tool Result ($toolId)" else "Tool Notice ($toolId)")
+                    append("\n")
+                    append(result.outputSummary.ifBlank { result.error })
+                    if (result.evidence.isNotBlank()) {
+                        append("\nEvidence: ").append(result.evidence)
+                    }
+                }
+                app.chatRepository.addTurn("Run tool: $toolId", formatted)
+                withContext(Dispatchers.Main) {
+                    val toolsArr = runCatching {
+                        HeadingToolRegistry.toToolsJson(this@ChatActivity).optJSONArray("tools") ?: JSONArray()
+                    }.getOrElse { JSONArray() }
+                    eval("window.syncChatTools && window.syncChatTools($toolsArr)")
+                    eval("window.onToolExecutedInChat && window.onToolExecutedInChat(${JSONObject.quote(toolId)}, ${result.success}, ${JSONObject.quote(result.outputSummary.ifBlank { result.error })})")
+                    Toast.makeText(this@ChatActivity, result.outputSummary.ifBlank { result.error }, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        @JavascriptInterface fun executeSkillInChat(slug: String) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val report = app.skillManager.executeSkill(slug, userConfirmedExecution = true)
+                val stepDetails = buildString {
+                    append("Workflow: ${report.skillName} (${report.status})\n")
+                    append(report.summary)
+                    if (report.stepReports.isNotEmpty()) {
+                        append("\n\nSteps:\n")
+                        report.stepReports.forEach { st ->
+                            append("${st.stepOrder}. ${st.toolId} [${st.status}] — ${st.outputSummary}\n")
+                        }
+                    }
+                }.trim()
+                app.chatRepository.addTurn("Run workflow: ${report.skillName}", stepDetails)
+                val skillsArr = runCatching { app.skillManager.toSkillsJson() }.getOrElse { JSONArray() }
+                withContext(Dispatchers.Main) {
+                    eval("window.syncChatSkills && window.syncChatSkills($skillsArr)")
+                    eval("window.onToolExecutedInChat && window.onToolExecutedInChat(${JSONObject.quote(report.skillName)}, ${report.status == "COMPLETED" || report.status == "SUCCESS"}, ${JSONObject.quote(report.summary)})")
+                    Toast.makeText(this@ChatActivity, "${report.skillName}: ${report.status}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

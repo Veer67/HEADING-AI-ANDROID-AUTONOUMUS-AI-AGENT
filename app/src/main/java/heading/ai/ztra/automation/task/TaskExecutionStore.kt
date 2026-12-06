@@ -2,6 +2,9 @@ package heading.ai.ztra.automation.task
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,6 +17,8 @@ class TaskExecutionStore(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("heading_task_execution", Context.MODE_PRIVATE)
     private val lock = Any()
+    private val _stateFlow = MutableStateFlow<State?>(readState())
+    val stateFlow: StateFlow<State?> = _stateFlow.asStateFlow()
 
     data class State(
         val taskId: String,
@@ -483,7 +488,8 @@ class TaskExecutionStore(context: Context) {
             put("waitingForUserSince", state.waitingForUserSince)
             put("updatedAt", state.updatedAt)
         }
-        prefs.edit().putString(KEY_STATE, json.toString()).commit()
+        _stateFlow.value = state
+        prefs.edit().putString(KEY_STATE, json.toString()).apply()
     }
 
     private fun jsonArrayToList(array: JSONArray?): List<String> = buildList {

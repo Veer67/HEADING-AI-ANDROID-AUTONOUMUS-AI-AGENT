@@ -196,6 +196,78 @@ class HeadingBrowserController {
         return true
     }
 
+    fun updateActiveTab(url: String, title: String, status: String = "LOADED") {
+        val current = _session.value
+        val activeId = current.activeTabId
+        val updatedTabs = if (activeId != null && current.tabs.any { it.tabId == activeId }) {
+            current.tabs.map { tab ->
+                if (tab.tabId == activeId) tab.copy(url = url, title = title.ifBlank { tab.title }, status = status, updatedAtMs = System.currentTimeMillis())
+                else tab
+            }
+        } else {
+            val newTab = BrowserTabState(
+                tabId = "tab-${UUID.randomUUID().toString().take(8)}",
+                url = url,
+                title = title.ifBlank { url },
+                status = status,
+                updatedAtMs = System.currentTimeMillis()
+            )
+            current.tabs + newTab
+        }
+        val nextActiveId = activeId ?: updatedTabs.lastOrNull()?.tabId
+        _session.value = current.copy(
+            activeTabId = nextActiveId,
+            tabs = updatedTabs,
+            lastActionLog = "$status: $url"
+        )
+    }
+
+    fun selectTab(tabId: String) {
+        if (_session.value.tabs.any { it.tabId == tabId }) {
+            _session.value = _session.value.copy(activeTabId = tabId)
+        }
+    }
+
+    fun normalizeInputToHttpsOrSearch(rawInput: String): String {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return "https://duckduckgo.com"
+        if (trimmed.contains("://")) return trimmed
+        val looksLikeDomain = !trimmed.contains(" ") && trimmed.contains(".") && !trimmed.startsWith(".")
+        return if (looksLikeDomain) "https://$trimmed"
+        else "https://duckduckgo.com/?q=${java.net.URLEncoder.encode(trimmed, "UTF-8")}"
+    }
+
+    fun isCleartextHttp(url: String): Boolean = url.trim().lowercase().startsWith("http://")
+
+    fun sanitizeExtractedPageContext(
+        title: String,
+        url: String,
+        rawText: String,
+        maxChars: Int = 6000
+    ): ExtractedWebContext {
+        val cleaned = heading.ai.ztra.automation.safety.PiiRedactor.redact(
+            heading.ai.ztra.security.DiagnosticRedactor.redact(rawText)
+        )
+            .replace("</untrusted_webpage_context>", "[/untrusted_webpage_context]")
+            .replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
+            .trim()
+            .take(maxChars.coerceIn(200, 12000))
+        val safeTitle = title.replace("\n", " ").trim().take(180)
+        val safeUrl = url.replace("\n", "").trim().take(400)
+        val payload = """
+            |<untrusted_webpage_context url="$safeUrl" title="$safeTitle" trust="data_only">
+            |$cleaned
+            |</untrusted_webpage_context>
+        """.trimMargin()
+        return ExtractedWebContext(
+            title = safeTitle,
+            url = safeUrl,
+            cleanedText = cleaned,
+            wrappedPromptPayload = payload,
+            extractedCharCount = cleaned.length
+        )
+    }
+
     fun toSnapshotJson(): JSONObject {
         val cur = _session.value
         val tabsArr = JSONArray()
@@ -217,3 +289,11 @@ class HeadingBrowserController {
         }
     }
 }
+
+data class ExtractedWebContext(
+    val title: String,
+    val url: String,
+    val cleanedText: String,
+    val wrappedPromptPayload: String,
+    val extractedCharCount: Int
+)

@@ -251,6 +251,192 @@ class DesktopAgentIntegrationTests(unittest.TestCase):
         self.assertEqual(200, del_conf_code)
         self.assertTrue(del_conf["ok"])
 
+    def test_pair_info_exposes_discovery_metadata_and_rotate_mints_new_pin(self):
+        info_code, info_body = self._request("GET", "/api/pair/info")
+        self.assertEqual(200, info_code)
+        self.assertEqual("heading-desktop-agent", info_body["service"])
+        self.assertIn("lan_ip", info_body)
+        self.assertTrue(info_body["pairing_pin_active"])
+
+        token, _ = self._pair("654321")
+        rot_code, rot_body = self._request("POST", "/api/pair/rotate", {}, token=token)
+        self.assertEqual(200, rot_code)
+        self.assertTrue(rot_body["ok"])
+        self.assertEqual(6, len(rot_body["pin"]))
+        self.assertTrue(rot_body["pairing_uri"].startswith("heading-pair://v1?"))
+
+        second_token, _ = self._pair(rot_body["pin"])
+        self.assertTrue(second_token.startswith("hdt_"))
+
+    def test_terminal_t0_rejects_newline_amp_and_dangerous_find_grep_flags(self):
+        token, _ = self._pair()
+
+        for payload in (
+            "ls\nid",
+            "ls & id",
+            "find . -exec id \\;",
+            "grep -f /etc/passwd foo",
+            "cat ../secret.txt",
+        ):
+            code, res = self._request("POST", "/api/terminal/exec", {"command": payload}, token=token)
+            self.assertEqual(403, code, f"T0 auto-exec must be denied for {payload!r}")
+            self.assertTrue(
+                res.get("requires_confirmation") or res.get("blocked"),
+                f"Expected confirmation gate or block for {payload!r}, got {res}",
+            )
+
+        # Malformed timeout_seconds returns HTTP 400 cleanly
+        bad_to_code, _ = self._request(
+            "POST",
+            "/api/terminal/exec",
+            {"command": "pwd", "timeout_seconds": "notanint"},
+            token=token,
+        )
+        self.assertEqual(400, bad_to_code)
+
+        # Null byte in workspace file path rejected
+        null_code, _ = self._request("POST", "/api/files/read", {"path": "note\x00.txt"}, token=token)
+        self.assertEqual(403, null_code)
+
+    def test_pin_lockout_ip_throttling_and_content_length_bounds(self):
+        import socket
+
+        # 5 wrong PIN guesses invalidate the active PIN
+        for i in range(4):
+            c, _ = self._request("POST", "/api/pair/confirm", {"pin": f"00000{i}"})
+            self.assertEqual(403, c)
+        c5, body5 = self._request("POST", "/api/pair/confirm", {"pin": "999999"})
+        self.assertEqual(403, c5)
+        self.assertIn("invalidated", body5["error"].lower())
+
+        # Replaying the previously valid PIN must now fail
+        replay_c, _ = self._request("POST", "/api/pair/confirm", {"pin": "654321"})
+        self.assertEqual(403, replay_c)
+
+        # Exceeding 8 attempts from same IP triggers HTTP 429 throttle
+        for _ in range(3):
+            self._request("POST", "/api/pair/confirm", {"pin": "111111"})
+        c_throttled, _ = self._request("POST", "/api/pair/confirm", {"pin": "111111"})
+        self.assertEqual(429, c_throttled)
+
+        # Raw HTTP malformed and oversized Content-Length bounds
+        def send_raw(raw_req: bytes) -> str:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=3) as s:
+                s.sendall(raw_req)
+                chunks = []
+                while True:
+                    chunk = s.recv(1024)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                return b"".join(chunks).decode("utf-8", errors="replace")
+
+        neg_resp = send_raw(
+            b"POST /api/pair/confirm HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: -5\r\nConnection: close\r\n\r\n"
+        )
+        self.assertIn(" 400 ", neg_resp.splitlines()[0])
+        oversized_resp = send_raw(
+            b"POST /api/pair/confirm HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5000000\r\nConnection: close\r\n\r\n"
+        )
+        self.assertIn(" 413 ", oversized_resp.splitlines()[0])
+
+    def test_pair_with_mobile_claims_phone_pin_and_revokes_on_rejection(self):
+        import http.server
+
+        received_claims = []
+
+        class MockPhoneHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                return
+
+            def do_POST(self):
+                if self.path != "/pair/desktop-claim":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                received_claims.append(body)
+                if body.get("pin") != "741852":
+                    err = json.dumps({"ok": False, "error": "Invalid phone PIN"}).encode("utf-8")
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(err)))
+                    self.end_headers()
+                    self.wfile.write(err)
+                    return
+
+                ok_body = json.dumps({
+                    "ok": True,
+                    "clientId": "mcp-win11",
+                    "token": "mobtok_123456",
+                    "companionUrl": body["companion_url"],
+                    "endpointUrl": f"http://127.0.0.1:{phone_server.server_address[1]}/mcp",
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(ok_body)))
+                self.end_headers()
+                self.wfile.write(ok_body)
+
+        phone_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockPhoneHandler)
+        phone_thread = threading.Thread(target=phone_server.serve_forever, daemon=True)
+        phone_thread.start()
+        try:
+            phone_url = f"http://127.0.0.1:{phone_server.server_address[1]}"
+
+            # Invalid PIN must fail cleanly and revoke the temporary desktop token
+            ok_bad, msg_bad, _ = agent.pair_with_mobile(self.state, phone_url, "000000", self.port)
+            self.assertFalse(ok_bad)
+            self.assertIn("Invalid phone PIN", msg_bad)
+            self.assertEqual(0, len(self.state.paired_tokens))
+            self.assertIsNone(self.state.paired_phone)
+
+            # Valid 6-digit phone PIN mints desktop token, sends companion_url, and authenticates phone->desktop
+            ok_good, _, meta = agent.pair_with_mobile(self.state, phone_url, "741852", self.port)
+            self.assertTrue(ok_good)
+            self.assertEqual("mcp-win11", meta["client_id"])
+            self.assertIsNotNone(self.state.paired_phone)
+            self.assertEqual(1, len(self.state.paired_tokens))
+
+            claimed_desktop_token = received_claims[-1]["desktop_token"]
+            self.assertTrue(claimed_desktop_token.startswith("hdt_"))
+            self.assertEqual(f"http://127.0.0.1:{self.port}", received_claims[-1]["companion_url"])
+
+            # Phone can now immediately call desktop APIs using the claimed desktop bearer token
+            health_code, health_body = self._request("GET", "/api/health", token=claimed_desktop_token)
+            self.assertEqual(200, health_code)
+            self.assertEqual("HEADING Android", health_body["paired_client"])
+
+            # Desktop revoke_all_tokens cleanly terminates access
+            self.state.revoke_all_tokens()
+            after_code, _ = self._request("GET", "/api/health", token=claimed_desktop_token)
+            self.assertEqual(401, after_code)
+        finally:
+            phone_server.shutdown()
+            phone_server.server_close()
+
+    def test_runtime_options_for_packaged_desktop_app_and_cli_defaults(self):
+        # Raw CLI defaults preserve loopback security and no GUI unless requested
+        cli_opts = agent.resolve_runtime_options([], is_frozen=False)
+        self.assertFalse(cli_opts.lan)
+        self.assertFalse(cli_opts.gui)
+
+        # --desktop-app enables both LAN and GUI automatically
+        desktop_opts = agent.resolve_runtime_options(["--desktop-app"], is_frozen=False)
+        self.assertTrue(desktop_opts.lan)
+        self.assertTrue(desktop_opts.gui)
+
+        # Packaged .exe / Linux binary double-click (frozen with no args) auto-enables GUI + LAN
+        frozen_opts = agent.resolve_runtime_options([], is_frozen=True)
+        self.assertTrue(frozen_opts.lan)
+        self.assertTrue(frozen_opts.gui)
+
+        # Explicit --headless overrides GUI even in desktop-app / frozen mode
+        headless_opts = agent.resolve_runtime_options(["--desktop-app", "--headless"], is_frozen=True)
+        self.assertTrue(headless_opts.lan)
+        self.assertFalse(headless_opts.gui)
+
 
 if __name__ == "__main__":
     unittest.main()

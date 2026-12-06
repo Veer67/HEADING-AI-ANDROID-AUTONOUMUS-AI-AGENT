@@ -27,7 +27,9 @@ data class ProviderHealth(
 
 data class ProviderMessage(
     val role: String, // "system", "user", "assistant"
-    val content: String
+    val content: String,
+    val imageBase64: String? = null,
+    val imageMimeType: String? = null
 )
 
 interface AiProvider {
@@ -39,11 +41,23 @@ interface AiProvider {
 
     suspend fun testConnection(apiKey: String): ProviderHealth
 
+    suspend fun testConnection(
+        apiKey: String,
+        proxyConfig: ProviderProxyConfig
+    ): ProviderHealth = testConnection(apiKey)
+
     suspend fun sendMessage(
         model: String,
         messages: List<ProviderMessage>,
         apiKey: String
     ): Result<String>
+
+    suspend fun sendMessage(
+        model: String,
+        messages: List<ProviderMessage>,
+        apiKey: String,
+        proxyConfig: ProviderProxyConfig
+    ): Result<String> = sendMessage(model, messages, apiKey)
 
     suspend fun streamMessage(
         model: String,
@@ -51,4 +65,12 @@ interface AiProvider {
         apiKey: String,
         onToken: (String) -> Unit
     ): Result<String>
+
+    suspend fun streamMessage(
+        model: String,
+        messages: List<ProviderMessage>,
+        apiKey: String,
+        proxyConfig: ProviderProxyConfig,
+        onToken: (String) -> Unit
+    ): Result<String> = streamMessage(model, messages, apiKey, onToken)
 }

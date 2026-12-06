@@ -7,6 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createHeadingDesktopMcpServer } from "../src/server.js";
 import { DesktopAuthManager, resolveWithinWorkspaceJail, validatePreviewCommand } from "../src/security.js";
+import { forwardPhoneJsonRpc, loadPhonePairingConfig, pairWithAndroidPhone } from "../src/phoneBridge.js";
 
 describe("@heading-ai/desktop-mcp security & MCP server", () => {
   it("blocks path traversal and secret segments outside workspace jail", () => {
@@ -96,5 +97,85 @@ describe("@heading-ai/desktop-mcp security & MCP server", () => {
       await Promise.allSettled([client.close(), server.close()]);
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it("pairs with HEADING Android MCP Hub and forwards authenticated JSON-RPC calls", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "heading-phone-bridge-"));
+    const cfgPath = path.join(tmpDir, "phone-pairing.json");
+    try {
+      const mockFetch: typeof fetch = async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/pair")) {
+          return new Response(
+            JSON.stringify({
+              clientId: "mcp-12345678",
+              token: "tok-secret-99",
+              scopes: ["device_status", "cursor_control"]
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get("authorization"), "Bearer tok-secret-99");
+        assert.equal(headers.get("x-heading-client-id"), "mcp-12345678");
+        return new Response(
+          JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "device_status" }] } }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      };
+
+      const paired = await pairWithAndroidPhone({
+        baseUrl: "http://192.168.1.42:8765",
+        pin: "482910",
+        clientName: "Cursor Test",
+        configPath: cfgPath,
+        fetchImpl: mockFetch
+      });
+      assert.equal(paired.config.clientId, "mcp-12345678");
+      const reloaded = loadPhonePairingConfig(cfgPath);
+      assert.equal(reloaded?.token, "tok-secret-99");
+
+      const reply = await forwardPhoneJsonRpc(
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        paired.config,
+        mockFetch
+      );
+      assert.ok(reply && reply.includes("device_status"));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects oversized payloads (413) and malformed JSON bodies (400) in HTTP parser", async () => {
+    const cliMod = await import("../src/cli.js");
+    async function* oversizedStream() {
+      yield Buffer.alloc(600_000, 97);
+      yield Buffer.alloc(600_000, 97);
+    }
+    const tooLarge = await cliMod.readLimitedJsonBody(oversizedStream());
+    assert.equal(tooLarge.status, 413);
+
+    async function* badJsonStream() {
+      yield Buffer.from("{bad json");
+    }
+    const malformed = await cliMod.readLimitedJsonBody(badJsonStream());
+    assert.equal(malformed.status, 400);
+  });
+
+  it("invalidates pairing PIN after 5 failed attempts and rejects null-byte paths", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "heading-mcp-null-"));
+    try {
+      assert.throws(() => resolveWithinWorkspaceJail(tmpRoot, "notes\0.txt"), /null byte/i);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+
+    const auth = new DesktopAuthManager();
+    const { pin } = auth.issuePairingPin(60_000);
+    for (let i = 0; i < 4; i++) {
+      assert.throws(() => auth.pairWithPin("Attacker", `00000${i}`, ["tools:read"]), /Invalid pairing PIN/);
+    }
+    assert.throws(() => auth.pairWithPin("Attacker", "999999", ["tools:read"]), /invalidated after 5 failed attempts/i);
+    assert.throws(() => auth.pairWithPin("Victim", pin, ["tools:read"]), /No active pairing PIN/i);
   });
 });

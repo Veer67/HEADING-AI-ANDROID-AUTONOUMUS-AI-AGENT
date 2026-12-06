@@ -1,18 +1,34 @@
 package heading.ai.ztra.agent
 
 import android.content.Context
+import heading.ai.ztra.agent.tools.CaptureCameraPhotoTool
+import heading.ai.ztra.agent.tools.ClickCursorTool
+import heading.ai.ztra.agent.tools.HardwareCapabilityTool
+import heading.ai.ztra.agent.tools.MoveCursorTool
+import heading.ai.ztra.agent.tools.ShareFileTool
+import heading.ai.ztra.agent.tools.StartBackgroundTaskTool
+import heading.ai.ztra.agent.tools.TypeTextTool
 import heading.ai.ztra.automation.accessibility.HeadingAccessibilityService
 import heading.ai.ztra.automation.browser.HeadingBrowserController
 import heading.ai.ztra.automation.media.MediaSessionController
 import heading.ai.ztra.automation.safety.PiiRedactor
 import heading.ai.ztra.automation.safety.RiskTier
 import heading.ai.ztra.automation.safety.SafetyPolicyEngine
+import heading.ai.ztra.automation.task.HeadingBackgroundTaskManager
 import heading.ai.ztra.automation.tools.HeadingToolRegistry
 import heading.ai.ztra.data.memory.MemoryManager
 import heading.ai.ztra.data.memory.ToolExecutionLogDao
+import heading.ai.ztra.data.preferences.AppPreferences
 import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.device.DeviceTelemetryManager
+import heading.ai.ztra.device.HardwareCapabilityRegistry
+import heading.ai.ztra.ai.offline.DeviceCapabilityManager
+import heading.ai.ztra.mcp.TermuxAllowedCommand
+import heading.ai.ztra.mcp.TermuxBridgeManager
+import heading.ai.ztra.network.image.CloudflareImageClient
+import heading.ai.ztra.network.provider.LiteRtLmProvider
 import heading.ai.ztra.network.provider.ProviderRouter
+import heading.ai.ztra.offline.HeadingFileShareManager
 import heading.ai.ztra.offline.SafWorkspaceManager
 import heading.ai.ztra.security.DiagnosticRedactor
 import heading.ai.ztra.util.AppLauncher
@@ -38,8 +54,27 @@ class ToolExecutor(
     private val memoryManager: MemoryManager? = null,
     private val safWorkspaceManager: SafWorkspaceManager? = null,
     private val browserController: HeadingBrowserController? = null,
-    private val toolLogDao: ToolExecutionLogDao? = null
+    private val toolLogDao: ToolExecutionLogDao? = null,
+    private val fileShareManager: HeadingFileShareManager? = null,
+    private val backgroundTaskManager: HeadingBackgroundTaskManager? = null,
+    private val hardwareCapabilityRegistry: HardwareCapabilityRegistry? = null,
+    private val cloudflareImageClient: CloudflareImageClient? = null,
+    private val termuxBridgeManager: TermuxBridgeManager? = null
 ) {
+    private val resolvedPrefs by lazy { AppPreferences(context) }
+    private val resolvedFileShareManager by lazy { fileShareManager ?: HeadingFileShareManager(context, resolvedPrefs) }
+    private val resolvedBackgroundTaskManager by lazy { backgroundTaskManager ?: HeadingBackgroundTaskManager(context) }
+    private val resolvedHardwareRegistry by lazy { hardwareCapabilityRegistry ?: HardwareCapabilityRegistry(context, resolvedPrefs.secretStorage) }
+    private val resolvedCloudflareImageClient by lazy { cloudflareImageClient ?: CloudflareImageClient(context, resolvedPrefs.secretStorage) }
+    private val resolvedTermuxBridgeManager by lazy { termuxBridgeManager ?: TermuxBridgeManager(context, resolvedPrefs) }
+
+    private val typeTextTool by lazy { TypeTextTool() }
+    private val moveCursorTool by lazy { MoveCursorTool() }
+    private val clickCursorTool by lazy { ClickCursorTool() }
+    private val shareFileTool by lazy { ShareFileTool(resolvedFileShareManager) }
+    private val startBackgroundTaskTool by lazy { StartBackgroundTaskTool(resolvedBackgroundTaskManager) }
+    private val hardwareCapabilityTool by lazy { HardwareCapabilityTool(resolvedHardwareRegistry) }
+    private val captureCameraPhotoTool by lazy { CaptureCameraPhotoTool(context) }
     suspend fun executeAction(
         toolId: String,
         args: JSONObject = JSONObject(),
@@ -114,8 +149,13 @@ class ToolExecutor(
             )
         }
 
-        // 3. Explicit confirmation gate for T2/T3 actions
-        if (safety.requiresConfirmation || safety.riskTier == RiskTier.T3_HIGH_RISK_OR_PROHIBITED) {
+        // 3. Explicit confirmation gate for T2/T3 actions (respects shareRequireConfirmation toggle for share_file)
+        val confirmationRequired = if (normalizedId == "share_file") {
+            safety.requiresConfirmation && resolvedPrefs.shareRequireConfirmation
+        } else {
+            safety.requiresConfirmation
+        }
+        if (confirmationRequired || safety.riskTier == RiskTier.T3_HIGH_RISK_OR_PROHIBITED) {
             if (isRemoteInvocation) {
                 val remoteBlock = "Explicit user confirmation required on device for ${safety.riskTier.code} tool '$normalizedId'."
                 return@withContext recordAndReturn(
@@ -312,33 +352,41 @@ class ToolExecutor(
             }
 
             "text_input", "type_text", "device_type_text" -> {
-                val text = args.optString("text", "")
-                val targetInput = args.optString("target", "").ifBlank { args.optString("target_input_name", "") }.ifBlank { null }
-                val submit = args.optBoolean("submit", false)
-                val clearFirst = args.optBoolean("clear_first", false)
-                val elId = if (args.has("element_id")) args.optInt("element_id") else null
-                val x = if (args.has("x")) args.optDouble("x").toFloat() else null
-                val y = if (args.has("y")) args.optDouble("y").toFloat() else null
-                val xp = if (args.has("x_percent")) args.optDouble("x_percent").toFloat() else null
-                val yp = if (args.has("y_percent")) args.optDouble("y_percent").toFloat() else null
-                val res = VisualTaskOrchestrator.getInstance().handleType(
-                    text = text,
-                    targetInputName = targetInput,
-                    submit = submit,
-                    elementId = elId,
-                    x = x,
-                    y = y,
-                    xPercent = xp,
-                    yPercent = yp,
-                    clearFirst = clearFirst
-                )
-                ToolDispatchResult(
-                    success = res.success,
-                    verified = res.success,
-                    outputSummary = res.message,
-                    error = if (res.success) "" else res.message,
-                    evidence = res.currentStateSummary.take(400)
-                )
+                typeTextTool.execute(args, targetPackage)
+            }
+
+            "move_cursor" -> {
+                if (!resolvedPrefs.automationCursorEnabled) {
+                    val msg = "Virtual cursor overlay is disabled in HEADING's Cursor Control Panel. Enable Virtual Cursor first."
+                    ToolDispatchResult(false, false, msg, msg, targetPackage = targetPackage)
+                } else {
+                    moveCursorTool.execute(args, targetPackage)
+                }
+            }
+
+            "click_cursor" -> {
+                if (!resolvedPrefs.automationCursorEnabled) {
+                    val msg = "Virtual cursor overlay is disabled in HEADING's Cursor Control Panel. Enable Virtual Cursor first."
+                    ToolDispatchResult(false, false, msg, msg, targetPackage = targetPackage)
+                } else {
+                    clickCursorTool.execute(args, targetPackage)
+                }
+            }
+
+            "share_file" -> {
+                shareFileTool.execute(args, targetPackage)
+            }
+
+            "start_background_task" -> {
+                startBackgroundTaskTool.execute(args, targetPackage)
+            }
+
+            "hardware_capabilities" -> {
+                hardwareCapabilityTool.execute(args, targetPackage)
+            }
+
+            "capture_camera_photo", "take_photo", "camera_capture" -> {
+                captureCameraPhotoTool.execute(args, targetPackage)
             }
 
             "pointer_control", "cursor_control" -> {
@@ -471,6 +519,63 @@ class ToolExecutor(
                 )
             }
 
+            "generate_image" -> {
+                val prompt = args.optString("prompt", "").trim()
+                val modelId = args.optString("modelId", CloudflareImageClient.DEFAULT_MODEL_ID)
+                val res = resolvedCloudflareImageClient.generateImage(prompt = prompt, modelId = modelId)
+                res.fold(
+                    onSuccess = { generated ->
+                        ToolDispatchResult(
+                            success = true,
+                            verified = true,
+                            outputSummary = "Generated ${generated.width}x${generated.height} PNG at ${generated.filePath} (~${generated.estimatedNeurons} Neurons)",
+                            evidence = "Model=${generated.modelId}, latency=${generated.latencyMs}ms"
+                        )
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "Image generation failed"
+                        ToolDispatchResult(false, false, msg, msg)
+                    }
+                )
+            }
+
+            "offline_model_status" -> {
+                val cap = DeviceCapabilityManager(context).inspect()
+                val localProvider = ProviderRouter.instance.getProvider(LiteRtLmProvider.PROVIDER_ID) as? LiteRtLmProvider
+                val loaded = localProvider?.loadedState?.value
+                val summary = "Tier=${cap.recommendedTier.name}, FreeRAM=${cap.availableRamMb}/${cap.totalRamMb}MB, " +
+                    "FreeDisk=${String.format(java.util.Locale.US, "%.1f", cap.freeStorageGb)}GB, Thermal=${cap.thermalStatusLabel}, " +
+                    "Runtime=${loaded?.phase?.label ?: "Not Loaded"} (${loaded?.displayName ?: "none"})"
+                ToolDispatchResult(
+                    success = true,
+                    verified = true,
+                    outputSummary = summary,
+                    evidence = cap.gpuBackendNote
+                )
+            }
+
+            "termux_bridge_exec" -> {
+                val cmdId = args.optString("command", "").trim().lowercase()
+                val cmd = TermuxAllowedCommand.entries.firstOrNull { it.commandId == cmdId }
+                    ?: return ToolDispatchResult(
+                        success = false,
+                        verified = false,
+                        outputSummary = "Command '$cmdId' is not in the strict Termux allowlist.",
+                        error = "Non-allowlisted Termux command"
+                    )
+                val arg = args.optString("arg", "")
+                val res = resolvedTermuxBridgeManager.executeAllowlisted(cmd, arg, userConfirmed = true)
+                res.fold(
+                    onSuccess = { out ->
+                        ToolDispatchResult(true, true, out.take(600), evidence = "Loopback Termux bridge executed ${cmd.commandId}")
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "Termux bridge command failed"
+                        ToolDispatchResult(false, false, msg, msg)
+                    }
+                )
+            }
+
             else -> {
                 ToolDispatchResult(
                     success = false,
@@ -507,6 +612,9 @@ class ToolExecutor(
             "back", "press_key" -> "device_navigation"
             "text_input", "type_text" -> "device_type_text"
             "open_app" -> "launch_app"
+            "share_files" -> "share_file"
+            "background_task", "schedule_task" -> "start_background_task"
+            "device_hardware", "hardware_audit" -> "hardware_capabilities"
             else -> raw.trim().lowercase()
         }
     }

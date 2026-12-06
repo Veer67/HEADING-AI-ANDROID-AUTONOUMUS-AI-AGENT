@@ -166,6 +166,18 @@ class ProviderRouter internal constructor(
     private val _disabledProviderIds = MutableStateFlow<Set<String>>(emptySet())
     val disabledProviderIds: StateFlow<Set<String>> = _disabledProviderIds.asStateFlow()
 
+    private val _proxyConfig = MutableStateFlow(ProviderProxyConfig())
+    val proxyConfig: StateFlow<ProviderProxyConfig> = _proxyConfig.asStateFlow()
+
+    @Volatile
+    private var offlineProvider: AiProvider? = null
+
+    fun registerOfflineProvider(provider: AiProvider) {
+        offlineProvider = provider
+    }
+
+    fun getOfflineProvider(): AiProvider? = offlineProvider
+
     internal fun registerProviderForTest(provider: AiProvider) {
         providers[provider.providerId] = provider
     }
@@ -180,6 +192,7 @@ class ProviderRouter internal constructor(
         val mid = preferences.activeProviderModel
         _networkMode.value = preferences.networkMode
         _disabledProviderIds.value = preferences.disabledProviderIds
+        _proxyConfig.value = ProviderCredentialResolver(preferences.secretStorage).loadProxyConfig()
         if (providers.containsKey(pid)) {
             _activeProviderId.value = pid
             val validIds = providers[pid]?.getModels()?.map { it.id }.orEmpty()
@@ -189,6 +202,23 @@ class ProviderRouter internal constructor(
                 providers[pid]?.getModels()?.firstOrNull()?.id.orEmpty()
             }
         }
+    }
+
+    fun updateProxyConfig(
+        preferences: AppPreferences,
+        enabled: Boolean,
+        baseUrl: String,
+        newToken: String?
+    ): Result<ProviderProxyConfig> {
+        val res = ProviderCredentialResolver(preferences.secretStorage).saveProxyConfig(enabled, baseUrl, newToken)
+        res.onSuccess { _proxyConfig.value = it }
+        return res
+    }
+
+    fun clearProxyConfig(preferences: AppPreferences): ProviderProxyConfig {
+        val cleared = ProviderCredentialResolver(preferences.secretStorage).clearProxyConfig()
+        _proxyConfig.value = cleared
+        return cleared
     }
 
     fun isProviderEnabled(providerId: String): Boolean = providerId !in _disabledProviderIds.value
@@ -201,10 +231,11 @@ class ProviderRouter internal constructor(
 
     fun getAllProviders(): List<AiProvider> = providers.values.toList()
 
-    fun getProvider(id: String): AiProvider? = providers[id]
+    fun getProvider(id: String): AiProvider? =
+        if (id == offlineProvider?.providerId) offlineProvider else providers[id]
 
     fun getActiveCapabilities(): ProviderCapabilities {
-        val provider = providers[_activeProviderId.value] ?: geminiProvider
+        val provider = getProvider(_activeProviderId.value) ?: geminiProvider
         val model = provider.getModels().firstOrNull { it.id == _activeModelId.value }
         return model?.capabilities ?: provider.capabilities
     }
@@ -215,10 +246,11 @@ class ProviderRouter internal constructor(
     }
 
     fun setActiveProvider(providerId: String, modelId: String? = null, preferences: AppPreferences? = null) {
-        if (providers.containsKey(providerId)) {
+        val target = getProvider(providerId)
+        if (target != null) {
             _activeProviderId.value = providerId
             val resolvedModel = modelId?.takeIf { it.isNotBlank() }
-                ?: providers[providerId]?.getModels()?.firstOrNull()?.id
+                ?: target.getModels().firstOrNull()?.id
                 ?: ""
             _activeModelId.value = resolvedModel
             preferences?.activeProviderId = providerId
@@ -232,6 +264,9 @@ class ProviderRouter internal constructor(
         modelId: String,
         approvedForThisTurn: Boolean = false
     ): Result<Unit> {
+        if (providerId == LiteRtLmProvider.PROVIDER_ID) {
+            return Result.success(Unit)
+        }
         return when (mode) {
             NetworkMode.OFFLINE_ONLY -> Result.failure(
                 CloudBlockedByNetworkModeException(
@@ -259,7 +294,7 @@ class ProviderRouter internal constructor(
         apiKey: String,
         mode: NetworkMode = NetworkMode.ONLINE_ALLOWED
     ): ProviderHealth {
-        if (mode == NetworkMode.OFFLINE_ONLY || mode == NetworkMode.LAN_ONLY) {
+        if (providerId != LiteRtLmProvider.PROVIDER_ID && (mode == NetworkMode.OFFLINE_ONLY || mode == NetworkMode.LAN_ONLY)) {
             val health = ProviderHealth(
                 providerId = providerId,
                 reachable = false,
@@ -269,9 +304,9 @@ class ProviderRouter internal constructor(
             _healthStates.value = _healthStates.value + (providerId to health)
             return health
         }
-        val provider = providers[providerId]
+        val provider = getProvider(providerId)
             ?: return ProviderHealth(providerId, false, "Unknown Provider", errorMessage = "Provider $providerId not registered")
-        val health = provider.testConnection(apiKey)
+        val health = provider.testConnection(apiKey, _proxyConfig.value)
         _healthStates.value = _healthStates.value + (providerId to health)
         return health
     }
@@ -285,7 +320,7 @@ class ProviderRouter internal constructor(
         explicitFallbackProviderId: String? = null,
         explicitFallbackApiKey: String = ""
     ): Result<String> {
-        val provider = providers[_activeProviderId.value] ?: geminiProvider
+        val provider = getProvider(_activeProviderId.value) ?: geminiProvider
         val model = _activeModelId.value
         if (!isProviderEnabled(provider.providerId)) {
             return Result.failure(IllegalStateException("Provider '${provider.displayName}' is disabled in AI Providers settings."))
@@ -299,8 +334,9 @@ class ProviderRouter internal constructor(
         }
 
         val started = System.currentTimeMillis()
+        val activeProxy = _proxyConfig.value
         val (primaryResult, retriesUsed) = executeWithRetry {
-            provider.sendMessage(model, messages, apiKey)
+            provider.sendMessage(model, messages, apiKey, activeProxy)
         }
         val inputChars = messages.sumOf { it.content.length }
         val outputChars = primaryResult.getOrNull()?.length ?: 0
@@ -316,13 +352,13 @@ class ProviderRouter internal constructor(
         )
         if (primaryResult.isSuccess) return primaryResult
 
-        if (allowExplicitFallback && !explicitFallbackProviderId.isNullOrBlank() && explicitFallbackApiKey.isNotBlank()) {
+        if (allowExplicitFallback && !explicitFallbackProviderId.isNullOrBlank() && (explicitFallbackApiKey.isNotBlank() || activeProxy.isActive)) {
             val fbProvider = providers[explicitFallbackProviderId]
             if (fbProvider != null && fbProvider.providerId != provider.providerId) {
                 val fbModel = fbProvider.getModels().firstOrNull()?.id.orEmpty()
                 val fbStart = System.currentTimeMillis()
                 val (fbResult, fbRetries) = executeWithRetry {
-                    fbProvider.sendMessage(fbModel, messages, explicitFallbackApiKey)
+                    fbProvider.sendMessage(fbModel, messages, explicitFallbackApiKey, activeProxy)
                 }
                 recordUsage(
                     providerId = fbProvider.providerId,
@@ -352,7 +388,7 @@ class ProviderRouter internal constructor(
         explicitFallbackApiKey: String = "",
         onToken: (String) -> Unit
     ): Result<String> {
-        val provider = providers[_activeProviderId.value] ?: geminiProvider
+        val provider = getProvider(_activeProviderId.value) ?: geminiProvider
         val model = _activeModelId.value
         if (!isProviderEnabled(provider.providerId)) {
             return Result.failure(IllegalStateException("Provider '${provider.displayName}' is disabled in AI Providers settings."))
@@ -366,8 +402,9 @@ class ProviderRouter internal constructor(
         }
 
         val started = System.currentTimeMillis()
+        val activeProxy = _proxyConfig.value
         val (primaryResult, retriesUsed) = executeWithRetry {
-            provider.streamMessage(model, messages, apiKey, onToken)
+            provider.streamMessage(model, messages, apiKey, activeProxy, onToken)
         }
         val inputChars = messages.sumOf { it.content.length }
         val outputChars = primaryResult.getOrNull()?.length ?: 0
@@ -383,13 +420,13 @@ class ProviderRouter internal constructor(
         )
         if (primaryResult.isSuccess) return primaryResult
 
-        if (allowExplicitFallback && !explicitFallbackProviderId.isNullOrBlank() && explicitFallbackApiKey.isNotBlank()) {
+        if (allowExplicitFallback && !explicitFallbackProviderId.isNullOrBlank() && (explicitFallbackApiKey.isNotBlank() || activeProxy.isActive)) {
             val fbProvider = providers[explicitFallbackProviderId]
             if (fbProvider != null && fbProvider.providerId != provider.providerId) {
                 val fbModel = fbProvider.getModels().firstOrNull()?.id.orEmpty()
                 val fbStart = System.currentTimeMillis()
                 val (fbResult, fbRetries) = executeWithRetry {
-                    fbProvider.streamMessage(fbModel, messages, explicitFallbackApiKey, onToken)
+                    fbProvider.streamMessage(fbModel, messages, explicitFallbackApiKey, activeProxy, onToken)
                 }
                 recordUsage(
                     providerId = fbProvider.providerId,

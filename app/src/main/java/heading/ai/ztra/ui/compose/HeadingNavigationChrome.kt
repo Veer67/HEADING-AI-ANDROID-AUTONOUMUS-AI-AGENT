@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayLesson
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -50,8 +51,8 @@ import heading.ai.ztra.ui.theme.HeadingColors
 import heading.ai.ztra.ui.theme.LocalHeadingUiStyle
 
 /**
- * Adaptive 3-Tab Primary Bottom Navigation Dock (Home | Chat | Settings) matching Panels 1/2/3,
- * with optional elevated center Mic core when Tactical Arc Reactor style is selected.
+ * Primary 3-Tab Bottom Navigation Dock (Home | Chat | Settings) per global navigation spec,
+ * while secondary workspaces live cleanly in the Navigation Drawer and Control Center Hub.
  */
 @Composable
 fun HeadingBottomDock(
@@ -61,8 +62,11 @@ fun HeadingBottomDock(
 ) {
     val uiStyle = LocalHeadingUiStyle.current
     val selectedTab = when (currentScreen) {
-        HeadingScreen.CHAT, HeadingScreen.CHAT_LANDING -> HeadingScreen.CHAT_LANDING
+        HeadingScreen.CHAT, HeadingScreen.CHAT_LANDING, HeadingScreen.VOICE_ASSISTANT -> HeadingScreen.CHAT_LANDING
         HeadingScreen.SETTINGS,
+        HeadingScreen.AI_SETTINGS,
+        HeadingScreen.DEVICE_SETTINGS,
+        HeadingScreen.PRIVACY_SECURITY,
         HeadingScreen.APPEARANCE,
         HeadingScreen.CHAT_DATA,
         HeadingScreen.NOTIFICATIONS,
@@ -70,13 +74,17 @@ fun HeadingBottomDock(
         HeadingScreen.PROVIDERS,
         HeadingScreen.AI_MODELS,
         HeadingScreen.VOICE,
-        HeadingScreen.PERMISSIONS,
-        HeadingScreen.MCP_HUB -> HeadingScreen.SETTINGS
+        HeadingScreen.VOICE_LIBRARY,
+        HeadingScreen.VOICE_ENROLLMENT,
+        HeadingScreen.PERMISSIONS -> HeadingScreen.SETTINGS
         else -> HeadingScreen.HOME
     }
 
+    val isMinimal = uiStyle == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
     val dockShape = if (uiStyle.useFloatingCenterMicDock) {
         RoundedCornerShape(26.dp)
+    } else if (isMinimal) {
+        RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
     } else {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
     }
@@ -84,14 +92,13 @@ fun HeadingBottomDock(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = if (uiStyle.useFloatingCenterMicDock) 10.dp else 6.dp,
-                vertical = if (uiStyle.useFloatingCenterMicDock) 6.dp else 4.dp
+                horizontal = if (uiStyle.useFloatingCenterMicDock) 10.dp else 0.dp,
+                vertical = if (uiStyle.useFloatingCenterMicDock) 6.dp else 0.dp
             )
             .clip(dockShape)
             .background(
-                Brush.verticalGradient(
-                    listOf(HeadingColors.DeepNavy.copy(alpha = 0.92f), HeadingColors.SurfaceDock.copy(alpha = 0.98f))
-                )
+                if (isMinimal) Brush.verticalGradient(listOf(HeadingColors.SurfaceDock, HeadingColors.SurfaceDock))
+                else Brush.verticalGradient(listOf(HeadingColors.DeepNavy.copy(alpha = 0.92f), HeadingColors.SurfaceDock.copy(alpha = 0.98f)))
             )
             .then(
                 if (uiStyle.useFloatingCenterMicDock) {
@@ -99,18 +106,10 @@ fun HeadingBottomDock(
                 } else {
                     Modifier.drawBehind {
                         drawLine(
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    HeadingColors.CyanCore.copy(alpha = 0.25f),
-                                    HeadingColors.CyanGlow,
-                                    HeadingColors.CyanBright,
-                                    HeadingColors.CyanGlow,
-                                    HeadingColors.CyanCore.copy(alpha = 0.25f)
-                                )
-                            ),
-                            start = Offset(12.dp.toPx(), 1.dp.toPx()),
-                            end = Offset(size.width - 12.dp.toPx(), 1.dp.toPx()),
-                            strokeWidth = 1.6.dp.toPx()
+                            color = HeadingColors.BorderCyan,
+                            start = Offset(0f, 0.5.dp.toPx()),
+                            end = Offset(size.width, 0.5.dp.toPx()),
+                            strokeWidth = 1.dp.toPx()
                         )
                     }
                 }
@@ -131,6 +130,14 @@ fun HeadingBottomDock(
                 onClick = { onSelectScreen(HeadingScreen.HOME) },
                 modifier = Modifier.weight(1f)
             )
+            DockTabItem(
+                label = "Chat",
+                icon = Icons.AutoMirrored.Filled.Chat,
+                selected = selectedTab == HeadingScreen.CHAT_LANDING,
+                testTag = "nav_chat",
+                onClick = { onSelectScreen(HeadingScreen.CHAT_LANDING) },
+                modifier = Modifier.weight(1f)
+            )
             if (uiStyle.useFloatingCenterMicDock) {
                 Box(
                     modifier = Modifier
@@ -142,7 +149,7 @@ fun HeadingBottomDock(
                                 listOf(HeadingColors.CyanBright, HeadingColors.CyanCore, HeadingColors.CyanDeep)
                             )
                         )
-                        .border(1.6.dp, HeadingColors.CyanBright, CircleShape)
+                        .border(1.4.dp, HeadingColors.CyanBright, CircleShape)
                         .clickable(role = Role.Button, onClickLabel = "Tap to speak", onClick = onCenterMicClick)
                         .testTag("nav_center_mic"),
                     contentAlignment = Alignment.Center
@@ -155,14 +162,6 @@ fun HeadingBottomDock(
                     )
                 }
             }
-            DockTabItem(
-                label = "Chat",
-                icon = Icons.AutoMirrored.Filled.Chat,
-                selected = selectedTab == HeadingScreen.CHAT_LANDING,
-                testTag = "nav_chat",
-                onClick = { onSelectScreen(HeadingScreen.CHAT_LANDING) },
-                modifier = Modifier.weight(1f)
-            )
             DockTabItem(
                 label = "Settings",
                 icon = Icons.Default.Settings,
@@ -184,24 +183,20 @@ private fun DockTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tint = if (selected) HeadingColors.CyanBright else HeadingColors.TextMuted
+    val isMinimal = LocalHeadingUiStyle.current == heading.ai.ztra.ui.theme.HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL
+    val tint = if (selected) HeadingColors.CyanGlow else HeadingColors.TextMuted
     val itemShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = 6.dp)
             .defaultMinSize(minHeight = 56.dp)
             .clip(itemShape)
             .then(
                 if (selected) {
                     Modifier.background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                HeadingColors.CyanCore.copy(alpha = 0.22f),
-                                HeadingColors.CyanGlow.copy(alpha = 0.36f)
-                            )
-                        )
+                        if (isMinimal) HeadingColors.CyanCore.copy(alpha = 0.14f)
+                        else HeadingColors.CyanCore.copy(alpha = 0.22f)
                     )
                 } else {
                     Modifier
@@ -209,33 +204,31 @@ private fun DockTabItem(
             )
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
             .testTag(testTag)
-            .padding(top = 6.dp, bottom = 3.dp),
+            .padding(top = 6.dp, bottom = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+            Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = label,
                 color = if (selected) HeadingColors.TextPrimary else HeadingColors.TextMuted,
                 fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Box(
                 modifier = Modifier
-                    .width(if (selected) 48.dp else 0.dp)
-                    .height(3.dp)
+                    .width(if (selected) 28.dp else 0.dp)
+                    .height(2.5.dp)
                     .background(
-                        brush = Brush.horizontalGradient(
-                            listOf(HeadingColors.CyanCore, Color.White, HeadingColors.CyanCore)
-                        ),
+                        color = HeadingColors.CyanGlow,
                         shape = RoundedCornerShape(3.dp)
                     )
             )
@@ -261,8 +254,9 @@ fun HeadingNavigationRail(
                 Triple(HeadingScreen.HOME, "Home", Icons.Default.Home to "nav_rail_home"),
                 Triple(HeadingScreen.CHAT, "Chat", Icons.AutoMirrored.Filled.Chat to "nav_rail_chat"),
                 Triple(HeadingScreen.HUB, "Hub", Icons.Default.Dashboard to "nav_rail_hub"),
-                Triple(HeadingScreen.TOOLS, "Tools", Icons.Default.Build to "nav_rail_tools"),
                 Triple(HeadingScreen.SKILLS, "Skills", Icons.Default.PlayLesson to "nav_rail_skills"),
+                Triple(HeadingScreen.AGENT_HUB, "Agents", Icons.Default.SmartToy to "nav_rail_agents"),
+                Triple(HeadingScreen.TOOLS, "Tools", Icons.Default.Build to "nav_rail_tools"),
                 Triple(HeadingScreen.SETTINGS, "Settings", Icons.Default.Settings to "nav_rail_settings")
             )
             items.forEach { (screen, label, iconAndTag) ->
@@ -274,8 +268,8 @@ fun HeadingNavigationRail(
                     label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = NavigationRailItemDefaults.colors(
                         selectedIconColor = HeadingColors.CyanGlow,
-                        selectedTextColor = HeadingColors.CyanBright,
-                        indicatorColor = HeadingColors.CyanCore.copy(alpha = 0.22f),
+                        selectedTextColor = HeadingColors.TextPrimary,
+                        indicatorColor = HeadingColors.CyanCore.copy(alpha = 0.16f),
                         unselectedIconColor = HeadingColors.TextMuted,
                         unselectedTextColor = HeadingColors.TextMuted
                     ),

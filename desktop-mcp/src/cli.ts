@@ -6,19 +6,53 @@ import http from "node:http";
 import path from "node:path";
 import { DesktopAuthManager } from "./security.js";
 import { createHeadingDesktopMcpServer } from "./server.js";
+import { pairWithAndroidPhone, runStdioPhoneBridge } from "./phoneBridge.js";
+
+export const MAX_HTTP_BODY_BYTES = 1_048_576;
+
+export async function readLimitedJsonBody(
+  req: AsyncIterable<Buffer | string>,
+  maxBytes: number = MAX_HTTP_BODY_BYTES
+): Promise<{ status: number; body?: unknown; error?: string }> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      return { status: 413, error: "Request entity too large" };
+    }
+    chunks.push(buf);
+  }
+  const rawBody = Buffer.concat(chunks).toString("utf8").trim();
+  if (!rawBody) return { status: 200, body: undefined };
+  try {
+    return { status: 200, body: JSON.parse(rawBody) };
+  } catch {
+    return { status: 400, error: "Malformed JSON request body" };
+  }
+}
 
 function parseArgs(argv: string[]): {
   transport: "stdio" | "http";
+  mode: "desktop" | "pair-phone" | "bridge-phone";
   port: number;
   host: string;
   workspaceRoot: string;
   readOnly: boolean;
+  phoneUrl: string;
+  pin: string;
+  clientName: string;
 } {
   let transport: "stdio" | "http" = "stdio";
+  let mode: "desktop" | "pair-phone" | "bridge-phone" = "desktop";
   let port = 3847;
   let host = "127.0.0.1";
   let workspaceRoot = process.env.HEADING_WORKSPACE || process.cwd();
   let readOnly = false;
+  let phoneUrl = "";
+  let pin = "";
+  let clientName = "Desktop AI";
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -32,9 +66,18 @@ function parseArgs(argv: string[]): {
       workspaceRoot = path.resolve(argv[++i]);
     } else if (a === "--read-only") {
       readOnly = true;
+    } else if (a === "--pair-phone" && argv[i + 1]) {
+      mode = "pair-phone";
+      phoneUrl = argv[++i];
+    } else if (a === "--pin" && argv[i + 1]) {
+      pin = argv[++i];
+    } else if (a === "--name" && argv[i + 1]) {
+      clientName = argv[++i];
+    } else if (a === "--bridge-phone") {
+      mode = "bridge-phone";
     }
   }
-  return { transport, port, host, workspaceRoot, readOnly };
+  return { transport, mode, port, host, workspaceRoot, readOnly, phoneUrl, pin, clientName };
 }
 
 async function runStdio(workspaceRoot: string, readOnly: boolean): Promise<void> {
@@ -88,13 +131,13 @@ async function runHttp(host: string, port: number, workspaceRoot: string, readOn
       });
       await server.connect(transport);
 
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const bodyResult = await readLimitedJsonBody(req);
+      if (bodyResult.status !== 200) {
+        res.writeHead(bodyResult.status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: bodyResult.error || "Bad request" }));
+        return;
       }
-      const rawBody = Buffer.concat(chunks).toString("utf8");
-      const parsedBody = rawBody ? JSON.parse(rawBody) : undefined;
-      await transport.handleRequest(req, res, parsedBody);
+      await transport.handleRequest(req, res, bodyResult.body);
     } catch (err) {
       if (!res.headersSent) {
         res.writeHead(500, { "Content-Type": "application/json" });
@@ -112,7 +155,29 @@ async function runHttp(host: string, port: number, workspaceRoot: string, readOn
 }
 
 const opts = parseArgs(process.argv.slice(2));
-if (opts.transport === "http") {
+if (opts.mode === "pair-phone") {
+  pairWithAndroidPhone({
+    baseUrl: opts.phoneUrl,
+    pin: opts.pin,
+    clientName: opts.clientName
+  }).then(({ config, savedPath, mcpSnippet }) => {
+    process.stdout.write(
+      `Paired with HEADING Android MCP Hub!\n` +
+      `Client ID: ${config.clientId}\n` +
+      `Scopes:    ${config.scopes.join(", ")}\n` +
+      `Saved To:  ${savedPath} (mode 0600)\n\n` +
+      `Add to Cursor / Claude Desktop mcpServers config:\n${mcpSnippet}\n`
+    );
+  }).catch((err) => {
+    process.stderr.write(`Pairing failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  });
+} else if (opts.mode === "bridge-phone") {
+  runStdioPhoneBridge().catch((err) => {
+    process.stderr.write(`Phone MCP bridge error: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  });
+} else if (opts.transport === "http") {
   runHttp(opts.host, opts.port, opts.workspaceRoot, opts.readOnly).catch((err) => {
     process.stderr.write(`Fatal error: ${String(err)}\n`);
     process.exit(1);

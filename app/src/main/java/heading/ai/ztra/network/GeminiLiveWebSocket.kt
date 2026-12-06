@@ -714,6 +714,99 @@ class GeminiLiveWebSocket(
                                 put("properties", JSONObject())
                             })
                         })
+
+                        // 25. move_cursor
+                        put(JSONObject().apply {
+                            put("name", "move_cursor")
+                            put("description", "Positions HEADING's optional visual virtual cursor overlay at screen coordinates (x/y or x_percent/y_percent) or target UI element when Virtual Cursor is enabled.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("x", JSONObject().apply { put("type", "NUMBER"); put("description", "X pixel coordinate.") })
+                                    put("y", JSONObject().apply { put("type", "NUMBER"); put("description", "Y pixel coordinate.") })
+                                    put("x_percent", JSONObject().apply { put("type", "NUMBER"); put("description", "Normalized X percentage (0..100).") })
+                                    put("y_percent", JSONObject().apply { put("type", "NUMBER"); put("description", "Normalized Y percentage (0..100).") })
+                                    put("target_name", JSONObject().apply { put("type", "STRING"); put("description", "Optional target element label.") })
+                                    put("element_id", JSONObject().apply { put("type", "INTEGER"); put("description", "Optional 1-based element ID.") })
+                                })
+                            })
+                        })
+
+                        // 26. click_cursor
+                        put(JSONObject().apply {
+                            put("name", "click_cursor")
+                            put("description", "Performs an Accessibility-backed tap or double-tap using the virtual cursor at the active pointer position or specified target.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("x", JSONObject().apply { put("type", "NUMBER"); put("description", "Optional X pixel coordinate.") })
+                                    put("y", JSONObject().apply { put("type", "NUMBER"); put("description", "Optional Y pixel coordinate.") })
+                                    put("x_percent", JSONObject().apply { put("type", "NUMBER"); put("description", "Optional X percentage (0..100).") })
+                                    put("y_percent", JSONObject().apply { put("type", "NUMBER"); put("description", "Optional Y percentage (0..100).") })
+                                    put("target_name", JSONObject().apply { put("type", "STRING"); put("description", "Optional target element label.") })
+                                    put("element_id", JSONObject().apply { put("type", "INTEGER"); put("description", "Optional 1-based element ID.") })
+                                    put("double_tap", JSONObject().apply { put("type", "BOOLEAN"); put("description", "True for double-tap.") })
+                                })
+                            })
+                        })
+
+                        // 27. share_file
+                        put(JSONObject().apply {
+                            put("name", "share_file")
+                            put("description", "Verifies user-selected SAF/document URIs or writes a scoped generated artifact in FileProvider storage and opens Android's native Sharesheet (ACTION_SEND / ACTION_SEND_MULTIPLE) after confirmation.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("uri", JSONObject().apply { put("type", "STRING"); put("description", "Authorized content:// URI to share.") })
+                                    put("fileName", JSONObject().apply { put("type", "STRING"); put("description", "Existing filename in scoped shared_exports folder.") })
+                                    put("generatedFileName", JSONObject().apply { put("type", "STRING"); put("description", "Filename to create in scoped exports and share (e.g., report.md).") })
+                                    put("generatedContent", JSONObject().apply { put("type", "STRING"); put("description", "Text content for generatedFileName.") })
+                                    put("subject", JSONObject().apply { put("type", "STRING"); put("description", "Optional share subject.") })
+                                    put("text", JSONObject().apply { put("type", "STRING"); put("description", "Optional note accompanying shared file.") })
+                                })
+                            })
+                        })
+
+                        // 28. start_background_task
+                        put(JSONObject().apply {
+                            put("name", "start_background_task")
+                            put("description", "Schedules a reliable background check or timed reminder via Android WorkManager or AlarmManager with persisted state reconciliation.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("title", JSONObject().apply { put("type", "STRING"); put("description", "Human-readable background task title.") })
+                                    put("taskType", JSONObject().apply { put("type", "STRING"); put("description", "Task kind: health_snapshot | saf_reindex | memory_compaction | reminder_notify | agent_objective.") })
+                                    put("delaySeconds", JSONObject().apply { put("type", "INTEGER"); put("description", "Optional delay in seconds.") })
+                                    put("useAlarm", JSONObject().apply { put("type", "BOOLEAN"); put("description", "True to trigger via AlarmManager -> WorkManager.") })
+                                    put("payload", JSONObject().apply { put("type", "STRING"); put("description", "Optional JSON payload.") })
+                                })
+                                put("required", JSONArray().put("title"))
+                            })
+                        })
+
+                        // 29. hardware_capabilities
+                        put(JSONObject().apply {
+                            put("name", "hardware_capabilities")
+                            put("description", "Audits device hardware capabilities using official Android APIs (Camera2 lenses/flash, SensorManager sensors, Vibrator, Audio volume, WRITE_SETTINGS, Battery exemption, Keystore status).")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("category", JSONObject().apply { put("type", "STRING"); put("description", "all | camera | sensors | settings | audio.") })
+                                })
+                            })
+                        })
+
+                        // 30. capture_camera_photo
+                        put(JSONObject().apply {
+                            put("name", "capture_camera_photo")
+                            put("description", "Requests the user to take a photo with the device camera (requires CAMERA permission) so HEADING AI can inspect or analyze it.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("prompt", JSONObject().apply { put("type", "STRING"); put("description", "Optional question or context for analyzing the captured photo.") })
+                                })
+                            })
+                        })
                     })
                 }))
             })

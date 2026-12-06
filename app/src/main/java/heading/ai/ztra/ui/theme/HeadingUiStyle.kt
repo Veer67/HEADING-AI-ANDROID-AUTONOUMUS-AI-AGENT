@@ -52,10 +52,10 @@ enum class HeadingUiStyle(
         orbStyle = HeadingOrbStyle.NEURAL_PLASMA
     ),
     OBSIDIAN_GLASS_MINIMAL(
-        displayName = "Obsidian Neural Glass",
-        badge = "Minimal • Battery Smart",
-        recommendation = "Best for Low-End & Long Reading",
-        summary = "Calm obsidian slate with frosted glass borders, ice-indigo accents & low visual clutter.",
+        displayName = "Navy Precision",
+        badge = "Default • Calm",
+        recommendation = "Best for Everyday Professional Focus",
+        summary = "Restrained dark navy surfaces, 1dp hairline borders, clean typography & calm cyan accents.",
         useCutCorners = false,
         useFloatingCenterMicDock = false,
         backdropPattern = HeadingBackdropPattern.AMBIENT_MINIMAL,
@@ -74,8 +74,8 @@ enum class HeadingUiStyle(
 
     companion object {
         fun fromKey(raw: String?): HeadingUiStyle {
-            if (raw.isNullOrBlank()) return CYBER_JARVIS_HUD
-            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: CYBER_JARVIS_HUD
+            if (raw.isNullOrBlank()) return OBSIDIAN_GLASS_MINIMAL
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: OBSIDIAN_GLASS_MINIMAL
         }
     }
 }
@@ -126,47 +126,47 @@ private val ArcReactorPalette = HeadingColorPalette(
 )
 
 private val CyberJarvisPalette = HeadingColorPalette(
-    voidBackground = Color(0xFF020817),
-    deepNavy = Color(0xFF061329),
-    radialCenter = Color(0xFF0A2D5C),
-    surfaceCard = Color(0xE6071A35),
-    surfaceElevated = Color(0xF00B264C),
-    surfaceDock = Color(0xF5041024),
-    cyanCore = Color(0xFF00D9FF),
-    cyanGlow = Color(0xFF55E9FF),
-    cyanBright = Color(0xFFA6F5FF),
-    cyanDeep = Color(0xFF087CFF),
-    neonGreen = Color(0xFF00E89A),
-    neonRed = Color(0xFFFF526B),
-    telemetryGold = Color(0xFFFFB547),
-    borderCyan = Color(0x9900D9FF),
-    borderCyanBright = Color(0xF255E9FF),
-    borderInnerHairline = Color(0x4555E9FF),
-    textPrimary = Color(0xFFF4FAFF),
-    textMuted = Color(0xFFA7C3DF),
-    textSubtle = Color(0xFF6488AC)
+    voidBackground = Color(0xFF040A17),
+    deepNavy = Color(0xFF091428),
+    radialCenter = Color(0xFF0E2142),
+    surfaceCard = Color(0xF20D1A30),
+    surfaceElevated = Color(0xF713233E),
+    surfaceDock = Color(0xFA071020),
+    cyanCore = Color(0xFF0EA5E9),
+    cyanGlow = Color(0xFF38BDF8),
+    cyanBright = Color(0xFFBAE6FD),
+    cyanDeep = Color(0xFF0284C7),
+    neonGreen = Color(0xFF10B981),
+    neonRed = Color(0xFFF43F5E),
+    telemetryGold = Color(0xFFF59E0B),
+    borderCyan = Color(0x6638BDF8),
+    borderCyanBright = Color(0xAA7DD3FC),
+    borderInnerHairline = Color(0x2A7DD3FC),
+    textPrimary = Color(0xFFF8FAFC),
+    textMuted = Color(0xFF94A3B8),
+    textSubtle = Color(0xFF64748B)
 )
 
 private val ObsidianMinimalPalette = HeadingColorPalette(
-    voidBackground = Color(0xFF07090F),
-    deepNavy = Color(0xFF0E1320),
-    radialCenter = Color(0xFF182238),
-    surfaceCard = Color(0xE6111827),
-    surfaceElevated = Color(0xEE19243A),
-    surfaceDock = Color(0xF50B101B),
-    cyanCore = Color(0xFF5A9CFF),
-    cyanGlow = Color(0xFF7AE2FF),
-    cyanBright = Color(0xFFC5F2FF),
-    cyanDeep = Color(0xFF3956C7),
-    neonGreen = Color(0xFF34E89E),
-    neonRed = Color(0xFFFF6482),
-    telemetryGold = Color(0xFFF6C468),
-    borderCyan = Color(0x6E6C9EFF),
-    borderCyanBright = Color(0xCC90D8FF),
-    borderInnerHairline = Color(0x30A6D2FF),
-    textPrimary = Color(0xFFF5F8FF),
-    textMuted = Color(0xFFA7B7D4),
-    textSubtle = Color(0xFF6B7D9E)
+    voidBackground = Color(0xFF070D18),
+    deepNavy = Color(0xFF0B1322),
+    radialCenter = Color(0xFF101D33),
+    surfaceCard = Color(0xFF0F1829),
+    surfaceElevated = Color(0xFF152238),
+    surfaceDock = Color(0xFF0A111E),
+    cyanCore = Color(0xFF0EA5E9),
+    cyanGlow = Color(0xFF38BDF8),
+    cyanBright = Color(0xFFE0F2FE),
+    cyanDeep = Color(0xFF0369A1),
+    neonGreen = Color(0xFF10B981),
+    neonRed = Color(0xFFF43F5E),
+    telemetryGold = Color(0xFFF59E0B),
+    borderCyan = Color(0xFF1F304D),
+    borderCyanBright = Color(0xFF2B466F),
+    borderInnerHairline = Color(0x1E38BDF8),
+    textPrimary = Color(0xFFF1F5F9),
+    textMuted = Color(0xFF94A3B8),
+    textSubtle = Color(0xFF64748B)
 )
 
 private val QuantumEmeraldPalette = HeadingColorPalette(
@@ -192,10 +192,10 @@ private val QuantumEmeraldPalette = HeadingColorPalette(
 )
 
 object HeadingThemeRegistry {
-    var activeStyle: HeadingUiStyle by mutableStateOf(HeadingUiStyle.CYBER_JARVIS_HUD)
+    var activeStyle: HeadingUiStyle by mutableStateOf(HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL)
         private set
 
-    var activePalette: HeadingColorPalette by mutableStateOf(CyberJarvisPalette)
+    var activePalette: HeadingColorPalette by mutableStateOf(ObsidianMinimalPalette)
         private set
 
     fun paletteFor(style: HeadingUiStyle): HeadingColorPalette = when (style) {
@@ -213,4 +213,4 @@ object HeadingThemeRegistry {
     }
 }
 
-val LocalHeadingUiStyle = staticCompositionLocalOf { HeadingUiStyle.CYBER_JARVIS_HUD }
+val LocalHeadingUiStyle = staticCompositionLocalOf { HeadingUiStyle.OBSIDIAN_GLASS_MINIMAL }

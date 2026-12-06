@@ -52,7 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import heading.ai.ztra.automation.safety.SafetyPolicyEngine
 import heading.ai.ztra.automation.task.TaskExecutionStore
 import heading.ai.ztra.data.preferences.NetworkMode
 import heading.ai.ztra.ui.components.HeadingAdaptiveGrid
@@ -90,6 +89,7 @@ fun TasksAndSafetyScreen(
     val scroll = rememberScrollState()
     val layout = LocalHeadingLayoutSpec.current
     var showResumeConfirm by remember { mutableStateOf(false) }
+    var showAccessibilityGuide by remember { mutableStateOf(false) }
     var executionTab by remember(networkMode) {
         mutableStateOf(
             when (networkMode) {
@@ -353,56 +353,28 @@ fun TasksAndSafetyScreen(
                 }
             }
 
-            HudCard(borderColor = if (accessibilityEnabled) HeadingColors.NeonGreen else HeadingColors.BorderCyan) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            Icons.Default.Security,
-                            contentDescription = null,
-                            tint = if (accessibilityEnabled) HeadingColors.NeonGreen else HeadingColors.CyanGlow,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.padding(end = 8.dp)) {
-                            Text(
-                                "Accessibility & Financial Safety",
-                                color = HeadingColors.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                if (accessibilityEnabled) "Active • Banking/OTP apps hard-blocked" else "Optional • Disabled until granted by user",
-                                color = HeadingColors.TextMuted,
-                                fontSize = 11.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onOpenAccessibilitySettings,
-                        border = BorderStroke(1.dp, HeadingColors.BorderCyanBright),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("tasks_accessibility_btn")
-                    ) {
-                        Text(if (accessibilityEnabled) "Manage" else "Enable", color = HeadingColors.CyanBright, fontSize = 12.sp)
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Hard-blocked (${SafetyPolicyEngine.toolCatalog.size} guarded tools): banking, UPI, passwords & OTPs.",
-                    color = HeadingColors.NeonRed,
-                    fontSize = 11.sp
-                )
-            }
+            VirtualCursorControlCard(extensions = extensions)
+
+            BackgroundTasksQueueCard(extensions = extensions)
+
+            AccessibilitySafetyCard(
+                accessibilityEnabled = accessibilityEnabled,
+                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                onShowGuide = { showAccessibilityGuide = true }
+            )
         }
+    }
+
+    if (showAccessibilityGuide) {
+        AccessibilityOnboardingDialog(
+            accessibilityEnabled = accessibilityEnabled,
+            onDismiss = { showAccessibilityGuide = false },
+            onAcknowledgeAndOpenSettings = {
+                extensions.onMarkAccessibilityExplained()
+                showAccessibilityGuide = false
+                onOpenAccessibilitySettings()
+            }
+        )
     }
 
     if (showResumeConfirm && activeTaskState != null) {

@@ -82,7 +82,7 @@ fun ToolsSkillsHubScreen(
     val tiles = listOf(
         QuickToolHubTile("File Manager", Icons.Default.FolderOpen, "tool_tile_files", onOpenToolsRegistry),
         QuickToolHubTile("Web Tools", Icons.Default.Public, "tool_tile_web") {
-            onPrefillChat("Search and verify online information about: ")
+            extensions.onOpenBrowser()
         },
         QuickToolHubTile("App Controls", Icons.Default.PhoneAndroid, "tool_tile_app_ctrl", onOpenTasks),
         QuickToolHubTile("Calculator", Icons.Default.Calculate, "tool_tile_calc") {
@@ -92,7 +92,7 @@ fun ToolsSkillsHubScreen(
             onPrefillChat("Search web sources and summarize: ")
         },
         QuickToolHubTile("Image Gen", Icons.Default.Image, "tool_tile_image") {
-            onPrefillChat("Create a detailed visual concept or image prompt for: ")
+            extensions.onOpenImageStudio("")
         },
         QuickToolHubTile("Code Tools", Icons.Default.Code, "tool_tile_code") {
             onPrefillChat("Review or write runnable Kotlin/Python code for: ")

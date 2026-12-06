@@ -85,10 +85,12 @@ class AdaptiveUiAndScreensTest {
         composeRule.onNodeWithText("Vibe Coder | AI App Builder", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("settings_download_models_btn").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsDisplayed()
 
-        // Navigate to Hub via Home menu -> Memory Center EmptyState
+        // Navigate to Hub via Navigation Drawer -> Memory Center EmptyState
         composeRule.onNodeWithTag("nav_home").assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("top_menu_button").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_nav_hub").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hub_tile_memory").performScrollTo()
         composeRule.waitForIdle()

@@ -22,8 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Hub
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PermDeviceInformation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SettingsApplications
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -69,8 +73,10 @@ import heading.ai.ztra.ui.components.EmptyState
 import heading.ai.ztra.ui.components.HeadingResponsiveBody
 import heading.ai.ztra.ui.theme.HeadingColors
 import heading.ai.ztra.ui.theme.HeadingUiStyle
+import heading.ai.ztra.ui.theme.LocalHeadingUiStyle
 
 private data class SettingsCategoryEntry(
+    val section: String,
     val icon: ImageVector,
     val title: String,
     val subtitle: String,
@@ -80,8 +86,7 @@ private data class SettingsCategoryEntry(
 )
 
 /**
- * Panel 3 & Screen 4: Searchable 12-Category Settings Hub with HEADING AI v1.9.15 Hero Card,
- * Developer Credits (Veer Prajapati), and zero prohibited package strings or role titles.
+ * Panel 3 & Screen 4: Searchable & Grouped Settings Hub with HEADING AI Hero Card.
  */
 @Composable
 fun SettingsHomeScreen(
@@ -113,58 +118,123 @@ fun SettingsHomeScreen(
 
     val categories = listOf(
         SettingsCategoryEntry(
-            Icons.Default.Palette, "Appearance",
-            "Theme: ${currentUiStyle.displayName}${if (reducedMotion) " • Reduced Motion" else ""}",
-            "appearance theme style motion dark hud ui", "settings_appearance_card"
-        ) { onNavigate(HeadingScreen.APPEARANCE) },
-        SettingsCategoryEntry(
+            "AI & VOICE",
             Icons.Default.Cloud, "AI Providers",
-            "Active: ${activeProviderLabel.substringBefore("•").trim()} • Keys & models",
+            "Active: ${activeProviderLabel.substringBefore("•").trim()} • Manage API keys",
             "provider gemini openai claude deepseek qwen mistral openrouter key api", "settings_providers_card"
         ) { onNavigate(HeadingScreen.PROVIDERS) },
         SettingsCategoryEntry(
-            Icons.Default.ModelTraining, "Model Management",
-            "Online AI models & active provider engines",
-            "model gemini openai claude deepseek qwen mistral openrouter", "settings_models_card"
+            "AI & VOICE",
+            Icons.Default.ModelTraining, "AI Models",
+            "Switch cloud models or download offline AI",
+            "model gemini openai claude deepseek qwen mistral openrouter offline", "settings_models_card"
         ) { onNavigate(HeadingScreen.AI_MODELS) },
         SettingsCategoryEntry(
+            "AI & VOICE",
+            Icons.Default.OfflineBolt, "Offline AI Center",
+            "On-device weights, 4-tier RAM advisor & LiteRT-LM",
+            "offline local llm ram headroom weights litertlm gguf context", "settings_offline_ai_card"
+        ) { onNavigate(HeadingScreen.OFFLINE_AI) },
+        SettingsCategoryEntry(
+            "AI & VOICE",
+            Icons.Default.Tune, "AI Routing & Cost Policy",
+            "Auto/Online/Offline priority, free-tier preference & alerts",
+            "routing cost free tier paid api fallback priority auto offline", "settings_ai_routing_card"
+        ) { onNavigate(HeadingScreen.AI_SETTINGS) },
+        SettingsCategoryEntry(
+            "AI & VOICE",
             Icons.Default.GraphicEq, "Voice & Audio",
-            "STT, TTS, Auto-play, Language ($selectedLanguage)",
+            "Voice style, auto-read, and speed ($selectedLanguage)",
             "voice tts stt speech audio autoplay rate pitch wake word", "settings_voice_card"
         ) { onNavigate(HeadingScreen.VOICE) },
         SettingsCategoryEntry(
-            Icons.Default.Security, "Permissions & Privacy",
-            "Mic, Accessibility, Screen Vision & Safety Controls",
-            "permissions privacy security mic accessibility screen capture", "settings_permissions_card"
-        ) { onNavigate(HeadingScreen.PERMISSIONS) },
+            "AI & VOICE",
+            Icons.Default.Language, "Quick Language",
+            selectedLanguage.ifBlank { "Hindi / English" },
+            "language hindi english speech locale", "settings_language_card"
+        ) { showLanguageDialog = true },
         SettingsCategoryEntry(
-            Icons.AutoMirrored.Filled.Chat, "Conversation & Memory",
-            "$sessionCount sessions • Clear or inspect data",
+            "LOOK & CHATS",
+            Icons.Default.Palette, "Appearance",
+            "Style: ${currentUiStyle.displayName}${if (reducedMotion) " • Reduced Motion" else ""}",
+            "appearance theme style motion dark hud ui", "settings_appearance_card"
+        ) { onNavigate(HeadingScreen.APPEARANCE) },
+        SettingsCategoryEntry(
+            "LOOK & CHATS",
+            Icons.AutoMirrored.Filled.Chat, "Chat History",
+            "$sessionCount saved conversations • Clear or review",
             "conversation chat history clear export storage data", "settings_chat_data_card"
         ) { onNavigate(HeadingScreen.CHAT_DATA) },
         SettingsCategoryEntry(
-            Icons.Default.Memory, "Memory Core",
-            "$memoryCount local memories • Search, edit & export",
+            "LOOK & CHATS",
+            Icons.Default.Memory, "Saved Memory",
+            "$memoryCount facts saved locally • Edit or export",
             "memory room sqlite facts notes export", "settings_memory_card"
         ) { onNavigate(HeadingScreen.MEMORY) },
         SettingsCategoryEntry(
-            Icons.Default.Notifications, "Notifications",
-            if (notificationsGranted) "Enabled • Foreground & Alerts active" else "Action needed • Tap to configure",
-            "notifications alerts updates status", "settings_notifications_card"
-        ) { onNavigate(HeadingScreen.NOTIFICATIONS) },
+            "DEVICE & PC LINK",
+            Icons.Default.Computer, "Desktop Connection",
+            "Pair & verify live Windows or Ubuntu PC link",
+            "desktop pairing ubuntu windows lan companion qr pin connect", "settings_desktop_pairing_card"
+        ) { onNavigate(HeadingScreen.DESKTOP_CONNECTION) },
         SettingsCategoryEntry(
-            Icons.Default.PermDeviceInformation, "Device & Performance",
-            "Battery, RAM, storage, network speed & USB",
+            "DEVICE & PC LINK",
+            Icons.Default.Hub, "MCP Phone Link",
+            if (mcpEnabled) "Active • Wi-Fi/USB link for Claude & Cursor" else "Off • Connect PC AI apps to your phone",
+            "mcp hub claude cursor companion lan usb pairing", "settings_mcp_card"
+        ) { onNavigate(HeadingScreen.MCP_HUB) },
+        SettingsCategoryEntry(
+            "DEVICE & PC LINK",
+            Icons.Default.Build, "Tools & Custom Skills",
+            "Automations, virtual cursor & custom workflows",
+            "tools cursor virtual pointer skills workflows accessibility autoclicker saf", "settings_tools_hub_card"
+        ) { onNavigate(HeadingScreen.TOOLS_HUB) },
+        SettingsCategoryEntry(
+            "DEVICE & PC LINK",
+            Icons.Default.SettingsApplications, "Device Settings",
+            "Virtual cursor, motion intensity & UI controls",
+            "device settings cursor overlay motion telemetry theme", "settings_device_settings_card"
+        ) { onNavigate(HeadingScreen.DEVICE_SETTINGS) },
+        SettingsCategoryEntry(
+            "DEVICE & PC LINK",
+            Icons.Default.PermDeviceInformation, "Device & Battery",
+            "Check RAM, storage, battery & internet speed",
             "device battery ram storage cpu hardware ping speed", "settings_device_card"
         ) { onNavigate(HeadingScreen.DEVICE_INTEL) },
         SettingsCategoryEntry(
+            "PRIVACY & ABOUT",
+            Icons.Default.Security, "Privacy & Security",
+            "App lock, Keystore audit, host revoke & data wipe",
+            "privacy security biometric lock keystore audit revoke wipe", "settings_privacy_security_card"
+        ) { onNavigate(HeadingScreen.PRIVACY_SECURITY) },
+        SettingsCategoryEntry(
+            "PRIVACY & ABOUT",
+            Icons.Default.Security, "Permissions & Privacy",
+            "Mic, accessibility & app safety controls",
+            "permissions privacy security mic accessibility screen capture", "settings_permissions_card"
+        ) { onNavigate(HeadingScreen.PERMISSIONS) },
+        SettingsCategoryEntry(
+            "PRIVACY & ABOUT",
+            Icons.Default.Visibility, "Screen Awareness",
+            "Let HEADING see your screen only when you start it",
+            "screen awareness mediaprojection share vision", "settings_screen_awareness_card"
+        ) { onNavigate(HeadingScreen.SCREEN_AWARENESS) },
+        SettingsCategoryEntry(
+            "PRIVACY & ABOUT",
+            Icons.Default.Notifications, "Notifications",
+            if (notificationsGranted) "Active • Background alerts enabled" else "Tap to allow background alerts",
+            "notifications alerts updates status", "settings_notifications_card"
+        ) { onNavigate(HeadingScreen.NOTIFICATIONS) },
+        SettingsCategoryEntry(
+            "PRIVACY & ABOUT",
             Icons.Default.MonitorHeart, "Diagnostics",
-            "App health, runtime readiness & redacted export",
+            "Check app health & share a safe support report",
             "diagnostics logs crash health redacted report", "settings_diagnostics_card"
         ) { onNavigate(HeadingScreen.DIAGNOSTICS) },
         SettingsCategoryEntry(
+            "PRIVACY & ABOUT",
             Icons.Default.Info, "About HEADING AI",
-            "Developer credits, architecture & licenses",
+            "Version, developer credits & licenses",
             "about info developer veer prajapati license version", "settings_info_card"
         ) { onNavigate(HeadingScreen.APP_INFO) }
     )
@@ -243,20 +313,44 @@ fun SettingsHomeScreen(
 
             if (filtered.isEmpty()) {
                 EmptyState(title = "No Settings Match \"$searchQuery\"", message = "Try another keyword such as voice, theme, offline, or privacy.")
-            } else {
+            } else if (q.isNotEmpty()) {
                 filtered.forEach { cat ->
                     SettingsRowCard(icon = cat.icon, title = cat.title, subtitle = cat.subtitle, testTag = cat.testTag, onClick = cat.onClick)
                 }
-            }
-
-            if (q.isEmpty()) {
-                SettingsRowCard(
-                    icon = Icons.Default.Language,
-                    title = "Quick Language",
-                    subtitle = selectedLanguage.ifBlank { "Hindi / English" },
-                    testTag = "settings_language_card",
-                    onClick = { showLanguageDialog = true }
-                )
+            } else {
+                var currentSection = ""
+                filtered.forEach { cat ->
+                    if (cat.section != currentSection) {
+                        currentSection = cat.section
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp, start = 4.dp, end = 4.dp)
+                        ) {
+                            Text(
+                                text = currentSection,
+                                color = HeadingColors.CyanBright,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                HeadingColors.CyanGlow.copy(alpha = 0.55f),
+                                                HeadingColors.CyanCore.copy(alpha = 0.10f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                    SettingsRowCard(icon = cat.icon, title = cat.title, subtitle = cat.subtitle, testTag = cat.testTag, onClick = cat.onClick)
+                }
 
                 HeadingPrimaryButton(
                     text = "Download More Models",
@@ -296,22 +390,6 @@ fun SettingsHomeScreen(
                         }
                     }
                 }
-
-                SettingsRowCard(
-                    icon = Icons.Default.Visibility,
-                    title = "Screen Awareness",
-                    subtitle = "Consent-based MediaProjection session control",
-                    testTag = "settings_screen_awareness_card",
-                    onClick = { onNavigate(HeadingScreen.SCREEN_AWARENESS) }
-                )
-
-                SettingsRowCard(
-                    icon = Icons.Default.Hub,
-                    title = "MCP Hub (LAN Companion)",
-                    subtitle = if (mcpEnabled) "Armed • LAN-only PIN pairing active" else "Disabled by default • Desktop companion pairing",
-                    testTag = "settings_mcp_card",
-                    onClick = { onNavigate(HeadingScreen.MCP_HUB) }
-                )
             }
         }
     }

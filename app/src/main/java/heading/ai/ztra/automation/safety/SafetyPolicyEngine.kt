@@ -91,6 +91,12 @@ object SafetyPolicyEngine {
         ToolMetadata("device_type_text", "Input non-sensitive text into focused editable node", "AccessibilityService", ToolRiskLevel.EXTERNAL_COMMUNICATION, RiskTier.T2_EXTERNAL_CONFIRMABLE, true, "Read node text after input", setOf("text")),
         ToolMetadata("pointer_control", "Position or operate the visual automation cursor on screen", "AccessibilityService", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Inspect cursor overlay state or resulting UI", setOf("action")),
         ToolMetadata("cursor_control", "Control visual automation cursor to move, tap, hold, drag, or focus input fields", "AccessibilityService", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Inspect cursor overlay state or resulting UI", setOf("action")),
+        ToolMetadata("move_cursor", "Position the optional virtual cursor overlay at screen coordinates or UI target", "Overlay / AccessibilityService", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Inspect virtual cursor coordinates"),
+        ToolMetadata("click_cursor", "Perform a cursor-directed tap or double-tap using AccessibilityService", "AccessibilityService", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Inspect post-tap UI state"),
+        ToolMetadata("share_file", "Share user-authorized or generated files through Android FileProvider & Sharesheet", "FileProvider + User Confirmation", ToolRiskLevel.EXTERNAL_COMMUNICATION, RiskTier.T2_EXTERNAL_CONFIRMABLE, true, "Verify content:// URI & chooser launch"),
+        ToolMetadata("start_background_task", "Schedule durable background or timed work using WorkManager and AlarmManager", "POST_NOTIFICATIONS", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Verify WorkManager/AlarmManager task ID"),
+        ToolMetadata("hardware_capabilities", "Inspect Camera2, SensorManager, Vibrator, Audio, WRITE_SETTINGS, and Keystore capabilities", "None (System APIs)", ToolRiskLevel.READ_ONLY, RiskTier.T0_READ_ONLY, false, "Direct Android OS capability query"),
+        ToolMetadata("capture_camera_photo", "Launch user-authorized camera capture via FileProvider for vision analysis", "CAMERA", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Verify CAMERA permission & FileProvider URI"),
         ToolMetadata("whatsapp_send", "Send WhatsApp message to resolved contact", "AccessibilityService + Contacts", ToolRiskLevel.EXTERNAL_COMMUNICATION, RiskTier.T2_EXTERNAL_CONFIRMABLE, true, "Require explicit confirmation before final Send", setOf("text")),
         ToolMetadata("phone_call", "Place a cellular voice call", "CALL_PHONE + Contacts", ToolRiskLevel.EXTERNAL_COMMUNICATION, RiskTier.T2_EXTERNAL_CONFIRMABLE, true, "Verify Telecom/Dialer intent handoff", setOf("target")),
         ToolMetadata("browser_open", "Open verified HTTP/HTTPS URL inside HEADING WebView", "INTERNET", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Verify WebView navigation URL", setOf("url")),
@@ -106,7 +112,10 @@ object SafetyPolicyEngine {
         ToolMetadata("ubuntu_file_read", "Read workspace file on paired Ubuntu host", "Paired LAN Ubuntu Agent", ToolRiskLevel.READ_ONLY, RiskTier.T0_READ_ONLY, false, "SHA-256 checksum verified read", setOf("path")),
         ToolMetadata("ubuntu_file_write", "Write or delete file in paired Ubuntu workspace", "Paired LAN Ubuntu Agent + Confirm", ToolRiskLevel.DESTRUCTIVE_OR_SYSTEM, RiskTier.T2_EXTERNAL_CONFIRMABLE, true, "Read-back SHA-256 verification & audit log", setOf("path")),
         ToolMetadata("ubuntu_process_manage", "Inspect or signal Ubuntu processes", "Paired LAN Ubuntu Agent + Confirm", ToolRiskLevel.DESTRUCTIVE_OR_SYSTEM, RiskTier.T3_HIGH_RISK_OR_PROHIBITED, true, "Protected PID rejection & audit log"),
-        ToolMetadata("ubuntu_terminal_exec", "Execute security-checked command on paired Ubuntu terminal", "Paired LAN Ubuntu Agent + Confirm", ToolRiskLevel.DESTRUCTIVE_OR_SYSTEM, RiskTier.T3_HIGH_RISK_OR_PROHIBITED, true, "Risk classification & exit code audit", setOf("command"))
+        ToolMetadata("ubuntu_terminal_exec", "Execute security-checked command on paired Ubuntu terminal", "Paired LAN Ubuntu Agent + Confirm", ToolRiskLevel.DESTRUCTIVE_OR_SYSTEM, RiskTier.T3_HIGH_RISK_OR_PROHIBITED, true, "Risk classification & exit code audit", setOf("command")),
+        ToolMetadata("generate_image", "Generate PNG image using BYOK Cloudflare Workers AI", "INTERNET + Cloudflare Keystore BYOK", ToolRiskLevel.NAVIGATION, RiskTier.T1_LOCAL_REVERSIBLE, false, "Verify PNG output file on disk", setOf("prompt")),
+        ToolMetadata("offline_model_status", "Inspect device RAM/disk/thermal headroom and LiteRT-LM loaded model status", "None (Local System APIs)", ToolRiskLevel.READ_ONLY, RiskTier.T0_READ_ONLY, false, "Direct DeviceCapabilityManager & LiteRT-LM status"),
+        ToolMetadata("termux_bridge_exec", "Execute allowlisted command on opt-in loopback Termux/proot bridge", "Opt-in Termux Bridge + Keystore Token + Confirm", ToolRiskLevel.EXTERNAL_COMMUNICATION, RiskTier.T2_EXTERNAL_CONFIRMABLE, true, "Loopback HTTP response inside jailed workspace", setOf("command"))
     )
 
     private val blockedPaymentSchemes = setOf(
@@ -155,8 +164,29 @@ object SafetyPolicyEngine {
     fun validateToolArguments(toolId: String, args: JSONObject?): Pair<Boolean, String> {
         val meta = toolCatalog.find { it.toolId == toolId }
             ?: return false to "Unknown tool '$toolId'"
-        if (meta.requiredArgs.isEmpty()) return true to "Valid"
         val json = args ?: JSONObject()
+        if (toolId == "share_file") {
+            val hasUri = !json.optString("uri", "").isBlank() || (json.optJSONArray("uris")?.length() ?: 0) > 0
+            val hasFile = !json.optString("fileName", "").isBlank() ||
+                !json.optString("file_name", "").isBlank() ||
+                (json.optJSONArray("fileNames")?.length() ?: 0) > 0
+            val hasGen = !json.optString("generatedFileName", "").isBlank() ||
+                !json.optString("generated_file_name", "").isBlank()
+            if (!hasUri && !hasFile && !hasGen) {
+                return false to "Missing target for 'share_file': provide uri, uris, fileName, fileNames, or generatedFileName."
+            }
+        }
+        if (toolId == "move_cursor") {
+            val hasAbs = json.has("x") && json.has("y")
+            val hasPct = json.has("x_percent") && json.has("y_percent")
+            val hasTarget = !json.optString("target", "").isBlank() ||
+                !json.optString("target_name", "").isBlank() ||
+                json.has("element_id")
+            if (!hasAbs && !hasPct && !hasTarget) {
+                return false to "Missing target for 'move_cursor': provide (x, y), (x_percent, y_percent), target, or element_id."
+            }
+        }
+        if (meta.requiredArgs.isEmpty()) return true to "Valid"
         val missing = meta.requiredArgs.filter { key ->
             !json.has(key) || json.optString(key, "").isBlank()
         }

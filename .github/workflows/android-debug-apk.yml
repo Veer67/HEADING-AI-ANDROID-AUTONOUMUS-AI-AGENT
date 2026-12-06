@@ -28,6 +28,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" SDK package is no longer published by Google.
+          # Install only the packages required by this workflow in the next step.
+          packages: ''
 
       - name: Grant gradlew execute permission
         run: chmod +x gradlew

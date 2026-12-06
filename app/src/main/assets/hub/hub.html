@@ -367,6 +367,7 @@
     <button class="tab-btn" data-tab="device" onclick="switchTab('device')">Device Intel</button>
     <button class="tab-btn" data-tab="mcp" onclick="switchTab('mcp')">Desktop &amp; MCP</button>
     <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">Diagnostics</button>
+    <button class="tab-btn" id="openWorkspaceBtn" onclick="openWorkspace()">Explore · 26 pages ↗</button>
   </div>
 </header>
 
@@ -901,6 +902,7 @@
   function goBack() { window.HeadingHubBridge && window.HeadingHubBridge.onBackClicked(); }
   function openSettings() { window.HeadingHubBridge && window.HeadingHubBridge.openSettings(); }
   function refreshHub() { window.HeadingHubBridge && window.HeadingHubBridge.refresh(); }
+  function openWorkspace() { window.HeadingHubBridge && window.HeadingHubBridge.openWorkspace(); }
 
   function switchTab(tab) {
     activeTab = tab;

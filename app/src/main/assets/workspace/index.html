@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#061329">
+<title>HEADING · Explore</title>
+<style>
+:root{color-scheme:dark;--bg:#020817;--surface:#07172b;--surface2:#0a2038;--line:rgba(117,190,226,.16);--line2:rgba(0,205,245,.36);--cyan:#42d7ee;--cyan2:#9beafa;--text:#eef8fc;--muted:#93aaba;--soft:#637e90;--green:#76e1bd;--amber:#ffd083;--red:#ff8c98;--r:18px;--shadow:0 16px 42px rgba(0,0,0,.26);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;min-height:100%;background:var(--bg);color:var(--text)}
+body{min-height:100dvh;background:radial-gradient(ellipse at 50% -15%,#0b2b47 0%,#06172b 38%,#020817 76%);padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;color:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.app{max-width:920px;margin:auto;min-height:100dvh}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 18px 12px;background:rgba(3,13,27,.88);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.brandmark{width:35px;height:35px;border-radius:12px;display:grid;place-items:center;background:#0a2a40;border:1px solid var(--line2);color:var(--cyan);font-size:17px;font-weight:900}
+.brand{flex:1;min-width:0}.brand b{display:block;letter-spacing:.16em;font-size:13px}.brand small{display:block;margin-top:3px;color:var(--muted);font-size:10px;letter-spacing:.08em}
+.top-action{border:1px solid var(--line);background:#0a1c30;border-radius:12px;min-height:40px;padding:0 12px;font-size:12px;color:var(--cyan2)}
+main{padding:18px 16px 30px}
+.eyebrow{color:var(--cyan);font-size:10px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+h1{font-size:clamp(25px,6vw,36px);line-height:1.1;letter-spacing:-.035em;margin:9px 0 8px}
+h2{font-size:21px;letter-spacing:-.025em;margin:6px 0 8px}
+h3{font-size:14px;margin:0 0 6px}
+p{color:var(--muted);font-size:13px;line-height:1.6;margin:0}
+.hero{padding:22px 20px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,rgba(10,39,62,.94),rgba(5,19,36,.95));box-shadow:var(--shadow);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;right:-95px;top:-105px;border:1px solid rgba(66,215,238,.14);box-shadow:0 0 0 24px rgba(66,215,238,.025),0 0 0 50px rgba(66,215,238,.018);pointer-events:none}
+.hero-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--line);border-radius:99px;color:var(--green);font-size:10px;font-weight:700;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.hero h1{max-width:590px}
+.hero p{max-width:560px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.metric{border:1px solid var(--line);background:rgba(4,16,31,.55);border-radius:14px;padding:11px}
+.metric b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.metric small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.section-head{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:23px 2px 11px}
+.section-head small{color:var(--muted);font-size:11px}
+.search{display:flex;align-items:center;gap:9px;padding:0 13px;min-height:48px;margin-top:16px;background:#06172a;border:1px solid var(--line);border-radius:14px}
+.search span{color:var(--soft)}
+.search input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:var(--text);font-size:13px}
+.search input::placeholder{color:#698397}
+.filters{display:flex;gap:7px;overflow:auto;padding:13px 1px 3px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.filter{border:1px solid var(--line);background:#07172b;color:var(--muted);border-radius:99px;padding:8px 12px;font-size:11px;white-space:nowrap}
+.filter.active{border-color:var(--line2);background:#0b2a40;color:var(--cyan2)}
+.page-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.page-card{position:relative;min-height:132px;text-align:left;border:1px solid var(--line);border-radius:17px;background:linear-gradient(155deg,rgba(10,31,52,.96),rgba(5,17,32,.96));padding:14px;display:flex;flex-direction:column;gap:8px;transition:transform .18s,border-color .18s,background .18s;animation:rise .35s both}
+.page-card:active{transform:scale(.98)}
+.page-card:hover{border-color:var(--line2)}
+.page-card .index{font-size:9px;color:var(--soft);font-weight:800;letter-spacing:.15em}
+.page-card .glyph{font-size:20px;line-height:1}
+.page-card b{font-size:13px;line-height:1.3}
+.page-card small{font-size:10px;color:var(--muted);line-height:1.45}
+.page-card .arrow{position:absolute;right:13px;top:13px;color:var(--soft)}
+.detail-head{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
+.back{width:42px;height:42px;border:1px solid var(--line);background:#081b2f;border-radius:13px;color:var(--cyan2);font-size:19px}
+.detail-icon{width:46px;height:46px;border-radius:15px;background:#0a2a40;border:1px solid var(--line2);display:grid;place-items:center;font-size:22px}
+.detail-title{flex:1;min-width:0}.detail-title small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.panel{border:1px solid var(--line);border-radius:19px;background:rgba(7,23,42,.94);padding:17px;margin-bottom:11px}
+.panel.soft{background:rgba(5,18,34,.68)}
+.panel-row{display:flex;align-items:center;gap:11px}
+.panel-row .grow{flex:1;min-width:0}
+.action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid var(--line2);background:#0b2c42;color:#dff9ff;border-radius:13px;padding:0 15px;font-size:12px;font-weight:700}
+.action.secondary{background:#091a2d;border-color:var(--line);color:var(--muted)}
+.action.full{width:100%;margin-top:13px}
+.action:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.chip{padding:6px 9px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:10px}
+.info-row{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.info-row:last-child{border-bottom:0;padding-bottom:0}
+.info-row .check{width:23px;height:23px;flex:0 0 23px;border-radius:8px;background:#0a2e43;color:var(--cyan2);display:grid;place-items:center;font-size:12px}
+.info-row b{display:block;font-size:12px;margin-bottom:3px}
+.info-row small{display:block;color:var(--muted);font-size:11px;line-height:1.5}
+.field{display:grid;gap:7px;margin-top:13px}
+.field label{font-size:11px;color:var(--muted);font-weight:700}
+.field input,.field textarea,.field select{width:100%;border:1px solid var(--line);border-radius:12px;background:#041326;color:var(--text);padding:12px;font-size:13px;min-height:44px}
+.field textarea{min-height:90px;resize:vertical;line-height:1.5}
+.saved-item{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);background:#06172a;border-radius:13px;margin-top:8px}
+.saved-item .grow{flex:1;min-width:0}.saved-item b{display:block;font-size:12px}.saved-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.viewer{height:280px;perspective:850px;border-radius:18px;background:radial-gradient(circle at 50% 45%,#123b52,#07182b 60%,#040e1b);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;touch-action:pan-y}
+.object3d{width:116px;height:116px;position:relative;transform-style:preserve-3d;transform:rotateX(-24deg) rotateY(34deg);transition:transform .15s ease-out}
+.face{position:absolute;inset:0;border:1px solid rgba(148,235,255,.85);background:linear-gradient(145deg,rgba(75,206,233,.48),rgba(11,82,116,.55));backface-visibility:visible}
+.cube .front{transform:translateZ(58px)}.cube .backface{transform:rotateY(180deg) translateZ(58px)}.cube .right{transform:rotateY(90deg) translateZ(58px)}.cube .left{transform:rotateY(-90deg) translateZ(58px)}.cube .topface{transform:rotateX(90deg) translateZ(58px)}.cube .bottomface{transform:rotateX(-90deg) translateZ(58px)}
+.sphere{border-radius:50%;background:radial-gradient(circle at 32% 27%,#d4fbff,#38c7e5 25%,#0a4f7b 65%,#06172a);box-shadow:inset -18px -20px 32px rgba(0,0,0,.45),0 18px 35px rgba(0,0,0,.35)}
+.pyramid .face{clip-path:polygon(50% 0,100% 100%,0 100%);transform-origin:50% 100%}
+.viewer-hint{margin-top:9px;color:var(--muted);font-size:10px;text-align:center}
+.bottomnav{position:fixed;z-index:30;bottom:0;left:0;right:0;padding:9px 14px calc(9px + env(safe-area-inset-bottom));background:rgba(3,13,27,.94);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+.bottom-inner{max-width:540px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.nav-btn{min-height:48px;border:1px solid transparent;border-radius:13px;background:transparent;color:var(--muted);font-size:11px;display:grid;place-items:center;gap:2px}
+.nav-btn span:first-child{font-size:16px}
+.nav-btn.active{background:#0a263b;border-color:var(--line);color:var(--cyan2)}
+.toast{position:fixed;z-index:60;left:50%;bottom:95px;transform:translate(-50%,18px);opacity:0;pointer-events:none;background:#12334a;border:1px solid var(--line2);padding:11px 15px;border-radius:12px;color:#eaffff;font-size:12px;transition:.2s;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.empty{border:1px dashed var(--line);border-radius:16px;padding:22px;text-align:center;color:var(--muted);font-size:12px}
+.hidden{display:none!important}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:650px){main{padding:25px 24px 34px}.page-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{padding:28px}.page-card{min-height:145px}}
+@media(max-width:360px){.page-grid{gap:8px}.page-card{padding:12px;min-height:127px}.metrics{gap:6px}.metric{padding:9px}.topbar{padding-left:13px;padding-right:13px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+  <div class="brandmark">H</div>
+  <div class="brand"><b>HEADING AI</b><small>EXPLORE · APP WORKSPACE</small></div>
+  <button class="top-action" onclick="refreshWorkspace()">↻ Refresh</button>
+</header>
+<main id="main"></main>
+</div>
+<nav class="bottomnav" aria-label="Primary navigation">
+  <div class="bottom-inner">
+    <button class="nav-btn active" id="nav-home" onclick="goHome()"><span>⌂</span><span>Home</span></button>
+    <button class="nav-btn" id="nav-chat" onclick="nativeOpen('chat')"><span>◌</span><span>Chat</span></button>
+    <button class="nav-btn" id="nav-settings" onclick="nativeOpen('settings_home')"><span>⚙</span><span>Settings</span></button>
+  </div>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const pages=[
+{id:'home',n:'01',name:'Home · Command Center',short:'Assistant status, quick actions and system overview.',icon:'⌂',group:'Core',desc:'Your starting point for HEADING AI. Return to the live assistant orb and its primary controls.',action:'home'},
+{id:'chat',n:'02',name:'Chat · Main Intelligence',short:'Conversations, context and attachments.',icon:'◌',group:'Core',desc:'Open the native chat screen. It keeps the existing conversation provider, history, attachments and voice-input integrations.',action:'chat'},
+{id:'voice_studio',n:'03',name:'Voice Studio',short:'Voice profiles and speech configuration.',icon:'♫',group:'Intelligence',desc:'Manage the installed voice library, select a profile and inspect available voice providers.',action:'voice'},
+{id:'agent_hub',n:'04',name:'Agent Hub',short:'Agent activity and task execution.',icon:'✣',group:'Intelligence',desc:'Open the existing task and agent runtime. Agent execution and task controls remain owned by the native orchestrator.',action:'tasks'},
+{id:'workflow_studio',n:'05',name:'Workflow Studio',short:'Create and save reusable workflow drafts.',icon:'⌘',group:'Intelligence',desc:'Build a local workflow outline with named steps. Drafts are saved on this device; execution is not wired to a workflow runtime yet.',action:'workflow'},
+{id:'task_manager',n:'06',name:'Task Manager',short:'Active, queued and completed tasks.',icon:'☷',group:'Intelligence',desc:'Open the native task manager, including the task HUD and existing task execution controls.',action:'tasks'},
+{id:'models_hub',n:'07',name:'Models Hub',short:'Local model files and runtime readiness.',icon:'▧',group:'AI & Memory',desc:'Open Offline AI Center to inspect local model assets and import supported model files.',action:'offline'},
+{id:'device_intelligence',n:'08',name:'Device Intelligence',short:'Hardware, network and device telemetry.',icon:'▦',group:'Device',desc:'Open native device telemetry and capability information.',action:'device'},
+{id:'offline_ai_center',n:'09',name:'Offline AI Center',short:'Local runtime and imported model files.',icon:'◈',group:'AI & Memory',desc:'Manage local AI assets and offline runtime readiness. Model compatibility is checked by the native runtime.',action:'offline'},
+{id:'memory_center',n:'10',name:'Memory Center',short:'Saved memories, projects and skill context.',icon:'▤',group:'AI & Memory',desc:'Open native memory management. Existing privacy and project scoping controls remain in place.',action:'memory'},
+{id:'tools_mcp_hub',n:'11',name:'Tools & MCP Hub',short:'Registered tools and connected clients.',icon:'⌘',group:'Tools & Connect',desc:'Open the native tools and MCP control center, with existing capability scopes and permission checks.',action:'tools'},
+{id:'heading_browser',n:'12',name:'HEADING Browser',short:'Isolated browser sessions and user handoff.',icon:'◎',group:'Tools & Connect',desc:'Open the native Tools panel, where browser sessions and manual handoff controls are available.',action:'tools'},
+{id:'screen_context',n:'13',name:'Screen Context',short:'Consent-based screen awareness controls.',icon:'▣',group:'Device',desc:'Screen capture is started from the Home assistant using Android MediaProjection consent. A visible stop control remains available in the running session.',action:'home'},
+{id:'ubuntu_system_agent',n:'14',name:'Ubuntu System Agent',short:'Paired Ubuntu host and system status.',icon:'⌁',group:'Tools & Connect',desc:'Open the existing Desktop & MCP panel for paired Ubuntu host monitoring and supported actions.',action:'mcp'},
+{id:'desktop_connection',n:'15',name:'Desktop Connection',short:'Pair and manage desktop companions.',icon:'▣',group:'Tools & Connect',desc:'Open desktop pairing and connection management in the native control hub.',action:'mcp'},
+{id:'desktop_agent',n:'16',name:'Desktop Agent',short:'Desktop capabilities and companion controls.',icon:'⌘',group:'Tools & Connect',desc:'Open the native desktop agent panel. Remote actions remain capability-limited and require explicit permissions.',action:'mcp'},
+{id:'viewer_3d',n:'17',name:'3D Viewer',short:'Interactive local 3D object preview.',icon:'◇',group:'Workspace',desc:'Inspect and rotate simple 3D primitives locally. This viewer is a lightweight preview surface, not a model-generation engine.',action:'viewer'},
+{id:'projects_workspace',n:'18',name:'Projects Workspace',short:'Authorized folders and project files.',icon:'▣',group:'Workspace',desc:'Open SAF Workspaces to authorize folders and inspect files using Android document-provider permissions.',action:'offline'},
+{id:'automation_schedule',n:'19',name:'Automation & Schedule',short:'Task controls and automation tools.',icon:'◷',group:'Workspace',desc:'Open the native task manager and automation controls. Scheduled workflows are not exposed until a schedule executor is connected.',action:'tasks'},
+{id:'settings_home',n:'20',name:'Settings Home',short:'App preferences and configuration.',icon:'⚙',group:'Settings',desc:'Open native settings. Preferences continue to be stored by the app settings layer.',action:'settings'},
+{id:'ai_settings',n:'21',name:'AI Settings',short:'Provider, model and network preferences.',icon:'✧',group:'Settings',desc:'Open native AI settings to configure providers, model choice and network mode.',action:'settings'},
+{id:'voice_settings',n:'22',name:'Voice Settings',short:'Voice behavior and speech preferences.',icon:'♫',group:'Settings',desc:'Open the existing voice profile and speech settings controls.',action:'voice'},
+{id:'device_settings',n:'23',name:'Device Settings',short:'Permissions and device behavior.',icon:'▦',group:'Settings',desc:'Open native device settings and permission controls.',action:'settings'},
+{id:'privacy_security',n:'24',name:'Privacy & Security',short:'Permissions, safety and privacy controls.',icon:'⬡',group:'Settings',desc:'Open the native privacy and security settings. Sensitive actions continue to be governed by platform permissions and safety policies.',action:'settings'},
+{id:'notifications',n:'25',name:'Notifications',short:'Notification permission and alerts.',icon:'♢',group:'Settings',desc:'Open native notification preferences and permission status.',action:'settings'},
+{id:'about',n:'26',name:'About HEADING',short:'Product information and project identity.',icon:'ⓘ',group:'Settings',desc:'HEADING AI is a personal AI assistant project designed around one shared assistant core, online and offline inference paths, local memory and permission-aware tools.',action:'about'}
+];
+const groups=['All','Core','Intelligence','AI & Memory','Device','Tools & Connect','Workspace','Settings'];
+let activeGroup='All',activePage=null,hubData={},toastTimer=null,viewer={x:-24,y:34,shape:'cube'};
+const main=document.getElementById('main');
+function toast(message){const el=document.getElementById('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2400)}
+function navActive(which){document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('active'));const target=document.getElementById('nav-'+which);if(target)target.classList.add('active')}
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function pageCard(p){return '<button class="page-card" onclick="openPage(\''+p.id+'\')"><span class="index">'+p.n+' / HEADING</span><span class="glyph">'+p.icon+'</span><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.short)+'</small><span class="arrow">↗</span></button>'}
+function renderHome(){
+ activePage=null;navActive('home');
+ const list=pages.filter(p=>p.id!=='home'&&(activeGroup==='All'||p.group===activeGroup));
+ main.innerHTML='<section class="hero"><div class="hero-row"><span class="eyebrow">PERSONAL AI WORKSPACE</span><span class="status"><span class="dot"></span> LOCAL UI READY</span></div><h1>One assistant.<br>26 connected destinations.</h1><p>Explore HEADING’s core intelligence, device tools, memory and settings from one consistent workspace.</p><div class="metrics"><div class="metric"><b>26</b><small>App destinations</small></div><div class="metric"><b id="providerMetric">—</b><small>Active provider</small></div><div class="metric"><b id="modeMetric">—</b><small>Network mode</small></div></div><label class="search"><span>⌕</span><input id="pageSearch" type="search" placeholder="Search pages and features…" oninput="renderPageGrid()"><span id="searchCount"></span></label></section><div class="section-head"><div><div class="eyebrow">EXPLORE</div><h2>App destinations</h2></div><small>Tap to open a page</small></div><div class="filters">'+groups.map(g=>'<button class="filter '+(g===activeGroup?'active':'')+'" onclick="setGroup(\''+g+'\')">'+g+'</button>').join('')+'</div><div class="page-grid" id="pageGrid">'+list.map(pageCard).join('')+'</div>';
+ updateMetrics();
+}
+function renderPageGrid(){
+ const q=(document.getElementById('pageSearch')?.value||'').trim().toLowerCase();
+ const list=pages.filter(p=>p.id!=='home'&&(activeGroup==='All'||p.group===activeGroup)&&(!q||(p.name+' '+p.short+' '+p.desc+' '+p.group).toLowerCase().includes(q)));
+ document.getElementById('pageGrid').innerHTML=list.length?list.map(pageCard).join(''):'<div class="empty" style="grid-column:1/-1">No pages match this search.</div>';
+ document.getElementById('searchCount').textContent=q?list.length+' found':'';
+}
+function setGroup(group){activeGroup=group;renderHome();document.getElementById('pageSearch')?.focus()}
+function openPage(id){
+ const p=pages.find(x=>x.id===id);if(!p)return;
+ activePage=p;navActive('');
+ if(id==='workflow_studio'){renderWorkflow(p);return}
+ if(id==='viewer_3d'){renderViewer(p);return}
+ if(id==='about'){renderAbout(p);return}
+ renderDetail(p);
+}
+function detailAction(p){
+ if(p.action==='home')return '<button class="action full" onclick="nativeOpen(\'home\')">Return to Home assistant <span>↗</span></button>';
+ if(p.action==='chat')return '<button class="action full" onclick="nativeOpen(\'chat\')">Open Chat <span>↗</span></button>';
+ if(p.action==='settings')return '<button class="action full" onclick="nativeOpen(\'settings_home\')">Open native Settings <span>↗</span></button>';
+ if(p.action==='voice')return '<button class="action full" onclick="nativeOpen(\'voice_studio\')">Open Voice Studio <span>↗</span></button>';
+ if(p.action==='tasks')return '<button class="action full" onclick="nativeOpen(\'task_manager\')">Open Task Manager <span>↗</span></button>';
+ if(p.action==='offline')return '<button class="action full" onclick="nativeOpen(\'offline_ai_center\')">Open Offline AI Center <span>↗</span></button>';
+ if(p.action==='device')return '<button class="action full" onclick="nativeOpen(\'device_intelligence\')">Open Device Intelligence <span>↗</span></button>';
+ if(p.action==='tools')return '<button class="action full" onclick="nativeOpen(\'tools_mcp_hub\')">Open Tools &amp; MCP Hub <span>↗</span></button>';
+ if(p.action==='mcp')return '<button class="action full" onclick="nativeOpen(\'desktop_connection\')">Open Desktop &amp; MCP <span>↗</span></button>';
+ return '';
+}
+function renderDetail(p){
+ const messages={
+ voice_studio:['Voice profiles','Select an installed profile in the native voice library. Some providers may require their own account or network access.','Profile library · Playback plan · Speech preferences'],
+ agent_hub:['Task orchestration','Agent work is coordinated by the existing app task orchestrator. Open Task Manager to inspect real task state and controls.','Planner · Tool runner · Task status'],
+ task_manager:['Native task runtime','Pause, resume or cancel tasks through the native task manager. State is sourced from the app runtime.','Active tasks · Task history · HUD'],
+ models_hub:['Model inventory','Inspect locally available model assets. Importing a file does not guarantee that its format or size is compatible with this device.','Local models · Provider choice · Runtime status'],
+ device_intelligence:['Device telemetry','Inspect hardware and network status collected by the Android device layer.','Hardware · Network · Capability status'],
+ offline_ai_center:['Local inference','The offline runtime must report a compatible model before local inference can be selected.','Model import · Runtime readiness · Offline mode'],
+ memory_center:['Local memory','Open the existing memory manager to review stored context and project scope.','Saved memories · Project scope · Skill context'],
+ tools_mcp_hub:['Capability-aware tools','Tool calls run through native registry permissions and policy checks. Review client scopes before connecting another device.','Tool registry · MCP server · Client scopes'],
+ heading_browser:['Isolated browsing','Browser navigation is validated by the native browser controller. A manual handoff is available for account sign-in or sensitive pages.','URL validation · Isolated view · User handoff'],
+ screen_context:['Android screen context','Android displays a system consent prompt before screen capture. Start the session from Home and stop it from the visible assistant controls.','System consent · Visible session · Stop control'],
+ ubuntu_system_agent:['Ubuntu companion','Manage the paired Ubuntu host and inspect the capabilities exposed by its agent. Commands are subject to the host policy.','Pairing · Resource status · Supported actions'],
+ desktop_connection:['Desktop pairing','Use the native pairing flow to connect a desktop companion on a trusted network.','Pairing · Device approval · Revocation'],
+ desktop_agent:['Desktop capability control','The desktop agent exposes only the capabilities granted during pairing. Disconnect or revoke a host from the native panel.','Capabilities · Session status · Revocation'],
+ projects_workspace:['Authorized project folders','Android Storage Access Framework grants access only to the folder that you select. You can revoke access later.','SAF folders · File inspection · Project context'],
+ automation_schedule:['Automation controls','Open the existing native task and automation controls. A schedule editor is not connected to an execution service yet.','Task controls · Tool permissions · Execution logs'],
+ settings_home:['App configuration','Settings are saved by the native app preference layer. Changes here apply to the main assistant.','Preferences · Permissions · Appearance'],
+ ai_settings:['AI provider setup','Configure your provider and model in native settings. Keep cloud use disabled when you intend to use offline-only mode.','Provider · Model · Network mode'],
+ voice_settings:['Voice behavior','Configure voice preferences and installed profiles from the native settings and voice library.','Input · Output · Profile'],
+ device_settings:['Device behavior','Review permissions, battery-sensitive behavior and supported device capabilities.','Permissions · Background behavior · Hardware'],
+ privacy_security:['Privacy and security','Sensitive device actions stay behind Android permission prompts, trusted origins and native safety checks.','Permissions · Navigation policy · Diagnostics'],
+ notifications:['Notification controls','Notification permission is controlled by Android. The native settings screen shows the current app status.','Permission status · Background notifications']
+ };
+ const m=messages[p.id]||['Native feature','Open the existing app module to continue.',''];
+ main.innerHTML='<div class="detail-head"><button class="back" onclick="goHome()" aria-label="Back">←</button><div class="detail-icon">'+p.icon+'</div><div class="detail-title"><div class="eyebrow">PAGE '+p.n+' · '+p.group.toUpperCase()+'</div><h2>'+escapeHtml(p.name)+'</h2><small>'+escapeHtml(p.short)+'</small></div></div><section class="panel"><div class="eyebrow">OVERVIEW</div><p style="margin-top:9px">'+escapeHtml(p.desc)+'</p><div class="chips">'+m[2].split(' · ').filter(Boolean).map(x=>'<span class="chip">'+escapeHtml(x)+'</span>').join('')+'</div></section><section class="panel"><h3>'+escapeHtml(m[0])+'</h3><p style="margin-top:7px">'+escapeHtml(m[1])+'</p><div class="info-row"><span class="check">✓</span><div><b>Uses existing native app services</b><small>Where available, this destination opens the current Kotlin-backed screen instead of a duplicate demo interface.</small></div></div><div class="info-row"><span class="check">✓</span><div><b>Local-first navigation</b><small>This Explore page is bundled with the app and does not require an external website to render.</small></div></div>'+detailAction(p)+'</section>';
+}
+function renderWorkflow(p){
+ const saved=readWorkflows();
+ main.innerHTML='<div class="detail-head"><button class="back" onclick="goHome()">←</button><div class="detail-icon">⌘</div><div class="detail-title"><div class="eyebrow">PAGE 05 · INTELLIGENCE</div><h2>Workflow Studio</h2><small>Reusable workflow drafts · saved on this device</small></div></div><section class="panel"><div class="eyebrow">WORKFLOW BUILDER</div><p style="margin-top:7px">Describe a workflow and add its steps. Drafts are stored locally in this WebView. Execution is intentionally not enabled until a native workflow runner is connected.</p><div class="field"><label for="wfName">Workflow name</label><input id="wfName" maxlength="60" placeholder="Example: Daily project review"></div><div class="field"><label for="wfSteps">Steps (one per line)</label><textarea id="wfSteps" maxlength="1800" placeholder="Check pending tasks&#10;Review project notes&#10;Prepare a short summary"></textarea></div><button class="action full" onclick="saveWorkflow()">Save workflow draft</button></section><section class="panel"><div class="panel-row"><div class="grow"><h3>Saved drafts</h3><p>Private to this app's local WebView storage.</p></div><span class="chip" id="wfCount">'+saved.length+' saved</span></div><div id="workflowList">'+workflowList(saved)+'</div></section>';
+}
+function readWorkflows(){try{return JSON.parse(localStorage.getItem('heading.workflow.drafts')||'[]')}catch(e){return []}}
+function workflowList(items){return items.length?items.map((w,i)=>'<div class="saved-item"><div class="grow"><b>'+escapeHtml(w.name)+'</b><small>'+escapeHtml(w.steps.length+' steps · '+new Date(w.savedAt).toLocaleDateString())+'</small></div><button class="action secondary" onclick="previewWorkflow('+i+')">View</button><button class="action secondary" onclick="deleteWorkflow('+i+')">×</button></div>').join(''):'<div class="empty" style="margin-top:12px">No workflow drafts saved yet.</div>'}
+function saveWorkflow(){
+ const name=(document.getElementById('wfName')?.value||'').trim();
+ const steps=(document.getElementById('wfSteps')?.value||'').split('\n').map(s=>s.trim()).filter(Boolean);
+ if(!name||!steps.length){toast('Add a workflow name and at least one step.');return}
+ const items=readWorkflows();items.unshift({name,steps,savedAt:Date.now()});
+ try{localStorage.setItem('heading.workflow.drafts',JSON.stringify(items.slice(0,30)));renderWorkflow(activePage);toast('Workflow draft saved on this device.')}catch(e){toast('Local storage is unavailable.')}
+}
+function deleteWorkflow(i){const items=readWorkflows();items.splice(i,1);localStorage.setItem('heading.workflow.drafts',JSON.stringify(items));renderWorkflow(activePage);toast('Draft deleted.')}
+function previewWorkflow(i){const w=readWorkflows()[i];if(w)toast(w.name+': '+w.steps.length+' saved steps. Draft only; not executed.')}
+function renderViewer(p){
+ main.innerHTML='<div class="detail-head"><button class="back" onclick="goHome()">←</button><div class="detail-icon">◇</div><div class="detail-title"><div class="eyebrow">PAGE 17 · WORKSPACE</div><h2>3D Viewer</h2><small>Interactive primitive preview</small></div></div><section class="panel"><p>Drag across the preview to rotate the object. Use the shape controls to switch between simple local primitives.</p><div class="viewer" id="viewer"><div class="object3d cube" id="object3d"><div class="face front"></div><div class="face backface"></div><div class="face right"></div><div class="face left"></div><div class="face topface"></div><div class="face bottomface"></div></div></div><div class="viewer-hint">Drag to rotate · Touch supported</div><div class="chips" style="justify-content:center"><button class="filter active" onclick="setShape('cube',this)">Cube</button><button class="filter" onclick="setShape('sphere',this)">Sphere</button><button class="filter" onclick="setShape('pyramid',this)">Pyramid</button><button class="filter" onclick="resetViewer()">Reset view</button></div></section><section class="panel soft"><h3>Viewer status</h3><p style="margin-top:6px">This page renders lightweight CSS 3D primitives locally. Importing, generating or exporting full 3D assets is not connected in this build.</p></section>';
+ setupViewer();
+}
+function setupViewer(){
+ const area=document.getElementById('viewer');if(!area)return;
+ const obj=document.getElementById('object3d');let dragging=false,lastX=0,lastY=0;
+ const move=(x,y)=>{if(!dragging)return;viewer.y+=(x-lastX)*.7;viewer.x-=(y-lastY)*.7;lastX=x;lastY=y;applyViewer()};
+ area.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;area.setPointerCapture(e.pointerId)});
+ area.addEventListener('pointermove',e=>move(e.clientX,e.clientY));
+ area.addEventListener('pointerup',()=>dragging=false);area.addEventListener('pointercancel',()=>dragging=false);
+}
+function applyViewer(){const o=document.getElementById('object3d');if(o)o.style.transform='rotateX('+viewer.x+'deg) rotateY('+viewer.y+'deg)'}
+function setShape(shape,btn){viewer.shape=shape;const o=document.getElementById('object3d');o.className='object3d '+(shape==='sphere'?'sphere':shape==='pyramid'?'pyramid':'cube');if(shape==='sphere')o.innerHTML='';else if(shape==='pyramid')o.innerHTML='<div class="face" style="transform:rotateX(30deg) translateY(-30px)"></div><div class="face" style="transform:rotateY(120deg) rotateX(30deg) translateY(-30px)"></div><div class="face" style="transform:rotateY(240deg) rotateX(30deg) translateY(-30px)"></div>';else o.innerHTML='<div class="face front"></div><div class="face backface"></div><div class="face right"></div><div class="face left"></div><div class="face topface"></div><div class="face bottomface"></div>';document.querySelectorAll('.chips .filter').forEach(x=>x.classList.toggle('active',x===btn));applyViewer()}
+function resetViewer(){viewer.x=-24;viewer.y=34;applyViewer();toast('View reset.')}
+function renderAbout(p){main.innerHTML='<div class="detail-head"><button class="back" onclick="goHome()">←</button><div class="detail-icon">ⓘ</div><div class="detail-title"><div class="eyebrow">PAGE 26 · PRODUCT</div><h2>About HEADING</h2><small>One assistant core · Multiple ways to work</small></div></div><section class="hero"><div class="eyebrow">HEADING AI</div><h1>Personal AI,<br>built around your device.</h1><p>A unified assistant experience with online and offline inference paths, shared memory, voice, tools and permission-aware device capabilities.</p><div class="chips"><span class="chip">Online + Offline</span><span class="chip">Local-first UI</span><span class="chip">Android native services</span></div></section><section class="panel" style="margin-top:12px"><h3>Product principles</h3><div class="info-row"><span class="check">1</span><div><b>One assistant core</b><small>Shared conversations, task context and preferences across supported modes.</small></div></div><div class="info-row"><span class="check">2</span><div><b>Permission-aware actions</b><small>Android permissions and explicit consent remain the gate for sensitive device capabilities.</small></div></div><div class="info-row"><span class="check">3</span><div><b>Transparent capability status</b><small>Features are labelled according to what is actually connected and available.</small></div></div></section>'}
+function nativeOpen(id){
+ if(id==='home'){if(window.HeadingHubBridge?.openHome)window.HeadingHubBridge.openHome();else toast('Return to the Home assistant from Back.');return}
+ if(id==='chat'){if(window.HeadingHubBridge?.openChat)window.HeadingHubBridge.openChat();else toast('Chat bridge is unavailable.');return}
+ if(window.HeadingHubBridge?.openFeature)window.HeadingHubBridge.openFeature(id);
+ else toast('Native module bridge is unavailable.');
+}
+function goHome(){activeGroup='All';renderHome()}
+function refreshWorkspace(){if(window.HeadingHubBridge?.refresh)window.HeadingHubBridge.refresh();toast('Workspace refreshed.')}
+function updateMetrics(){
+ const provider=hubData.activeProvider||'Native';const mode=hubData.networkModeLabel||hubData.networkMode||'Not reported';
+ const a=document.getElementById('providerMetric'),b=document.getElementById('modeMetric');
+ if(a)a.textContent=String(provider).replace(/_/g,' ').slice(0,15);if(b)b.textContent=String(mode).replace(/_/g,' ').replace('ONLY','').slice(0,16);
+}
+window.updateHubData=function(json){
+ try{hubData=typeof json==='string'?JSON.parse(json):json||{};updateMetrics()}catch(e){}
+};
+window.handleAndroidBack=function(){
+ if(activePage){goHome();return true}
+ return false;
+};
+const firstTab='workspace';renderHome();updateMetrics();
+</script>
+</body>
+</html>

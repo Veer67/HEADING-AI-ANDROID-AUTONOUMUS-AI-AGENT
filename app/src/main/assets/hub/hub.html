@@ -330,6 +330,13 @@
     }
   }
 </style>
+
+<link id="hd-shared-design-system" rel="stylesheet" href="../shared/heading-design-system.css">
+
+<style id="hd-hub-refinement">
+  html, body { background: radial-gradient(ellipse at 50% 0%, #0A1C32 0%, #061329 54%, #020817 100%); }
+  .grid-bg { opacity: .38; }
+</style>
 </head>
 <body>
 <div class="grid-bg" aria-hidden="true"></div>
@@ -360,6 +367,7 @@
     <button class="tab-btn" data-tab="device" onclick="switchTab('device')">Device Intel</button>
     <button class="tab-btn" data-tab="mcp" onclick="switchTab('mcp')">Desktop &amp; MCP</button>
     <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">Diagnostics</button>
+    <button class="tab-btn" id="openWorkspaceBtn" onclick="openWorkspace()">Explore · 26 pages ↗</button>
   </div>
 </header>
 
@@ -894,6 +902,7 @@
   function goBack() { window.HeadingHubBridge && window.HeadingHubBridge.onBackClicked(); }
   function openSettings() { window.HeadingHubBridge && window.HeadingHubBridge.openSettings(); }
   function refreshHub() { window.HeadingHubBridge && window.HeadingHubBridge.refresh(); }
+  function openWorkspace() { window.HeadingHubBridge && window.HeadingHubBridge.openWorkspace(); }
 
   function switchTab(tab) {
     activeTab = tab;

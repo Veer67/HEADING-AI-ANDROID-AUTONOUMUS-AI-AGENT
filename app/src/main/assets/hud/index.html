@@ -498,6 +498,29 @@
     }
   }
 </style>
+
+<link id="hd-shared-design-system" rel="stylesheet" href="../shared/heading-design-system.css">
+
+<style id="hd-home-refinement">
+  body { background: radial-gradient(ellipse at 50% 42%, #0A1C32 0%, #061329 58%, #020817 100%); }
+  .grid-bg { opacity: .42; }
+  .header-bar { background: rgba(6, 19, 41, .94); border-color: rgba(126,177,220,.18); box-shadow: 0 4px 18px rgba(0,0,0,.28); }
+  .reactor-housing { width: min(340px, 86vw); height: min(340px, 86vw); }
+  .arc-plasma-bloom { opacity: .34; filter: blur(22px); }
+  .arc-fusion-core { width: 150px; height: 150px; box-shadow: 0 0 24px rgba(0,184,217,.42), inset 0 0 22px rgba(255,255,255,.24); }
+  .arc-nucleus { width: 58px; height: 58px; box-shadow: 0 0 18px rgba(85,216,232,.52); }
+  .reactor-svg-rings { opacity: .78; }
+  .ring-calipers { animation-duration: 52s; }
+  .ring-coils { animation-duration: 38s; }
+  .ring-inner-track { animation-duration: 28s; }
+  .control-dock { background: rgba(6,19,41,.94); border-color: rgba(126,177,220,.2); box-shadow: 0 8px 28px rgba(0,0,0,.34); }
+  .clock-display { color: #A4B7CA; text-shadow: none; background: rgba(126,177,220,.06); border-color: rgba(126,177,220,.16); }
+  .status-pill { box-shadow: none; }
+  @media (max-width: 420px) {
+    .reactor-housing { width: min(310px, 82vw); height: min(310px, 82vw); }
+    .arc-fusion-core { width: 138px; height: 138px; }
+  }
+</style>
 </head>
 <body>
 <div class="grid-bg"></div>
@@ -593,7 +616,7 @@
 
       <button class="dock-btn" id="btn-tools" title="Agent Hub & Tools">
         <svg viewBox="0 0 24 24"><path d="M4 6h7v5H4V6zm9 0h7v5h-7V6zM4 13h7v5H4v-5zm9 0h7v5h-7v-5z"/></svg>
-        <span class="dock-label">Hub</span>
+        <span class="dock-label">Explore</span>
       </button>
 
       <button class="dock-btn" id="btn-desktop" title="Desktop Pairing" aria-label="Desktop Pairing">

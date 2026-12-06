@@ -104,7 +104,14 @@ svg.ico{width:16px;height:16px;stroke:currentColor;stroke-width:2;stroke-linecap
 
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--hd-focus);outline-offset:2px}
 body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
-</style></head>
+</style>
+<link id="hd-shared-design-system" rel="stylesheet" href="../shared/heading-design-system.css">
+
+<style id="hd-chat-refinement">
+  body { background: radial-gradient(ellipse at 50% 0%, #0A1C32 0%, #061329 54%, #020817 100%); }
+  .grid { opacity: .38; }
+</style>
+</head>
 <body>
 <div class="grid"></div>
 <div class="nav-overlay" id="navOverlay" onclick="closeNav(event)">

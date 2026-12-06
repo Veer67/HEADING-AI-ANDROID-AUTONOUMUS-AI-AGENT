@@ -847,9 +847,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onHubClicked(initialTab: String) {
+                val destination = if (initialTab == "tools") "workspace" else initialTab
                 startActivity(
                     Intent(this@MainActivity, HeadingHubActivity::class.java)
-                        .putExtra(HeadingHubActivity.EXTRA_INITIAL_TAB, initialTab)
+                        .putExtra(HeadingHubActivity.EXTRA_INITIAL_TAB, destination)
                 )
             }
         })

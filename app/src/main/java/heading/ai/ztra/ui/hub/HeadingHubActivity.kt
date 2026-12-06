@@ -971,6 +971,74 @@ class HeadingHubActivity : AppCompatActivity() {
     }
 
     inner class HubBridge {
+        @JavascriptInterface
+        fun openWorkspace() {
+            runOnUiThread {
+                webView.loadUrl(HeadingWebViewHelper.assetUrl("workspace/index.html"))
+            }
+        }
+
+        @JavascriptInterface
+        fun openHome() {
+            runOnUiThread { finish() }
+        }
+
+        @JavascriptInterface
+        fun openChat() {
+            runOnUiThread {
+                startActivity(Intent(this@HeadingHubActivity, heading.ai.ztra.ui.chat.ChatActivity::class.java))
+            }
+        }
+
+        @JavascriptInterface
+        fun openFeature(pageId: String?) {
+            val id = pageId?.trim()?.lowercase().orEmpty()
+            val settingsPages = setOf(
+                "settings_home", "ai_settings", "device_settings",
+                "privacy_security", "notifications"
+            )
+            if (id in settingsPages) {
+                runOnUiThread {
+                    startActivity(Intent(this@HeadingHubActivity, SettingsActivity::class.java))
+                }
+                return
+            }
+            if (id == "home" || id == "screen_context") {
+                runOnUiThread {
+                    if (id == "screen_context") {
+                        Toast.makeText(
+                            this@HeadingHubActivity,
+                            "Start Screen Context from the Home Vision control to approve Android screen-capture consent.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    finish()
+                }
+                return
+            }
+            val tab = when (id) {
+                "voice", "voice_studio", "voice_settings" -> "voice"
+                "agent_hub", "task_manager", "automation_schedule" -> "tasks"
+                "models_hub", "offline_ai_center", "projects_workspace" -> "offline"
+                "device_intelligence", "device" -> "device"
+                "memory_center" -> "memory"
+                "tools_mcp_hub", "heading_browser" -> "tools"
+                "ubuntu_system_agent", "desktop_connection", "desktop_agent", "mcp" -> "mcp"
+                "skills" -> "skills"
+                "diagnostics" -> "diagnostics"
+                else -> null
+            }
+            if (tab != null) {
+                runOnUiThread {
+                    webView.loadUrl(
+                        HeadingWebViewHelper.assetUrl("hub/hub.html?tab=" + Uri.encode(tab))
+                    )
+                }
+            } else {
+                evalToast("This page is a local workspace view; no native module is connected for it yet.")
+            }
+        }
+
         @JavascriptInterface fun onBackClicked() { runOnUiThread { finish() } }
         @JavascriptInterface fun openSettings() { runOnUiThread { startActivity(Intent(this@HeadingHubActivity, SettingsActivity::class.java)) } }
         @JavascriptInterface fun refresh() { pushHubSnapshot() }

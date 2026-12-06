@@ -211,7 +211,12 @@ class HeadingHubActivity : AppCompatActivity() {
             preferences = prefs,
             preferAccessibilityOverlay = false
         )
-        webView.loadUrl(HeadingWebViewHelper.assetUrl("hub/hub.html?tab=${Uri.encode(initialTab)}"))
+        val startUrl = if (initialTab == "workspace") {
+            HeadingWebViewHelper.assetUrl("workspace/index.html")
+        } else {
+            HeadingWebViewHelper.assetUrl("hub/hub.html?tab=${Uri.encode(initialTab)}")
+        }
+        webView.loadUrl(startUrl)
         observeReactiveHubUpdates()
     }
 
@@ -994,7 +999,7 @@ class HeadingHubActivity : AppCompatActivity() {
         fun openFeature(pageId: String?) {
             val id = pageId?.trim()?.lowercase().orEmpty()
             val settingsPages = setOf(
-                "settings_home", "ai_settings", "device_settings",
+                "settings_home", "ai_settings", "voice_settings", "device_settings",
                 "privacy_security", "notifications"
             )
             if (id in settingsPages) {
@@ -1017,7 +1022,7 @@ class HeadingHubActivity : AppCompatActivity() {
                 return
             }
             val tab = when (id) {
-                "voice", "voice_studio", "voice_settings" -> "voice"
+                "voice", "voice_studio" -> "voice"
                 "agent_hub", "task_manager", "automation_schedule" -> "tasks"
                 "models_hub", "offline_ai_center", "projects_workspace" -> "offline"
                 "device_intelligence", "device" -> "device"

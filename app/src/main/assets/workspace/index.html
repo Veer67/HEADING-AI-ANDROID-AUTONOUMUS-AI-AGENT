@@ -177,6 +177,7 @@ function openPage(id){
  renderDetail(p);
 }
 function detailAction(p){
+ if(p.id==='voice_settings')return '<button class="action full" onclick="nativeOpen(\\'voice_settings\\')">Open native Voice Settings <span>↗</span></button>';
  if(p.id==='screen_context')return '<button class="action full" onclick="nativeOpen(\'screen_context\')">Open Screen Context controls <span>↗</span></button>';
  if(p.action==='home')return '<button class="action full" onclick="nativeOpen(\'home\')">Return to Home assistant <span>↗</span></button>';
  if(p.action==='chat')return '<button class="action full" onclick="nativeOpen(\'chat\')">Open Chat <span>↗</span></button>';
